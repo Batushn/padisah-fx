@@ -113,9 +113,9 @@ click it.
 
 ## Install
 
-Builds are not published yet. Every push builds Linux, Windows and macOS
-bundles in [GitHub Actions](../../actions): open the latest run and
-download the `padisah-fx-<os>` artifact. Or build them yourself (below).
+Download the zip for your system from the
+**[latest release](https://github.com/Batushn/padisah-fx/releases)** (beta),
+or build the plugins yourself (below).
 
 Copy the bundles to:
 
