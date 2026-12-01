@@ -1,0 +1,13 @@
+[package]
+name = "padisah-fx-ui"
+description = "The shared look of the Padisah FX plugins: theme, fonts and widgets"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+homepage.workspace = true
+repository.workspace = true
+
+[dependencies]
+nih_plug.workspace = true
+nih_plug_egui.workspace = true
+padisah-fx-art.workspace = true

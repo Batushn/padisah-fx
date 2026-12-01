@@ -1,0 +1,30 @@
+[package]
+name = "padisah-saturator"
+description = "Padisah Saturator: a saturator with four characters"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+homepage.workspace = true
+repository.workspace = true
+
+[lib]
+# cdylib for the plugin, lib for the standalone and for hosts like Padisah
+crate-type = ["cdylib", "lib"]
+
+[[bin]]
+name = "padisah-saturator"
+path = "src/main.rs"
+required-features = ["standalone"]
+
+[features]
+default = ["plugin"]
+# The CLAP/VST3 plugin and its GUI. Without it the crate is just the DSP.
+plugin = ["dep:nih_plug", "dep:nih_plug_egui", "dep:padisah-fx-ui"]
+standalone = ["plugin", "nih_plug/standalone"]
+
+[dependencies]
+padisah-fx-dsp.workspace = true
+padisah-fx-art.workspace = true
+padisah-fx-ui = { workspace = true, optional = true }
+nih_plug = { workspace = true, optional = true }
+nih_plug_egui = { workspace = true, optional = true }

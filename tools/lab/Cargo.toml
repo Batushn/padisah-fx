@@ -1,0 +1,14 @@
+[package]
+name = "lab"
+description = "Measurements of the Padisah FX plugins: harmonics, aliasing, response, CPU"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+padisah-fx-dsp.workspace = true
+padisah-fx-art.workspace = true
+padisah-saturator = { path = "../../plugins/saturator", default-features = false }
+padisah-reverb = { path = "../../plugins/reverb", default-features = false }
+rustfft = "6"

@@ -1,0 +1,10 @@
+[package]
+name = "padisah-fx-art"
+description = "Flat vector drawing for the Padisah FX mascots: paths, fills, strokes, SVG export"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+homepage.workspace = true
+repository.workspace = true
+
+[dependencies]

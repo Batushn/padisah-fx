@@ -1,0 +1,29 @@
+[workspace]
+resolver = "2"
+members = ["crates/pfx-art", "crates/pfx-dsp", "crates/pfx-ui", "plugins/saturator", "plugins/reverb", "tools/lab", "xtask"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+authors = ["Padisah FX contributors"]
+homepage = "https://github.com/Batushn/padisah-fx"
+repository = "https://github.com/Batushn/padisah-fx"
+
+[workspace.dependencies]
+padisah-fx-art = { path = "crates/pfx-art" }
+padisah-fx-dsp = { path = "crates/pfx-dsp" }
+padisah-fx-ui = { path = "crates/pfx-ui" }
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug", rev = "de421011f41a6d10fc8c7a6084e4f4dee0143683", features = ["assert_process_allocs"] }
+nih_plug_egui = { git = "https://github.com/robbert-vdh/nih-plug", rev = "de421011f41a6d10fc8c7a6084e4f4dee0143683" }
+nih_plug_xtask = { git = "https://github.com/robbert-vdh/nih-plug", rev = "de421011f41a6d10fc8c7a6084e4f4dee0143683" }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+
+[profile.profiling]
+inherits = "release"
+debug = true
+strip = "none"
