@@ -48,7 +48,7 @@ Plugins that sound as good as the expensive ones and are a joy to look at.
 
 ## Padisah Reverb
 
-<p align="center"><img src="docs/reverb.gif" alt="Padisah Reverb with Puff" width="640"></p>
+<p align="center"><img src="docs/reverb.webp" alt="Padisah Reverb with Puff" width="860"></p>
 
 A 16-line feedback delay network: input diffusion, early reflections,
 pre-delay, and lines that drift slowly and independently so the tail stays
@@ -79,7 +79,7 @@ left/right correlation about 0, about 2.7% of one core.
 
 ## Padisah Saturator
 
-<p align="center"><img src="docs/saturator.gif" alt="Padisah Saturator with Pep" width="640"></p>
+<p align="center"><img src="docs/saturator.webp" alt="Padisah Saturator with Pep" width="860"></p>
 
 Drive into one of four characters:
 
