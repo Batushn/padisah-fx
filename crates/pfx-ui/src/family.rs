@@ -6,7 +6,7 @@
 //! | Saturator  | tomato     | Pep, a habanero                           |
 //! | EQ         | teal       | Trill, a bird with a tuning-fork tail     |
 //! | Compressor | grape      | Squeeze, an accordion that squeezes       |
-//! | Limiter    | navy       | (planned) a stout little wall             |
+//! | Limiter    | navy       | Brick, a stout little wall                |
 //! | Reverb     | sky        | Puff, a cloud that echoes                 |
 //! | Delay      | mint       | Loop, a snail that repeats itself         |
 
@@ -34,6 +34,8 @@ pub const GRAPE_SOFT: Palette = Palette::new([126, 82, 178], BONE, INK);
 pub const GRAPE_HOT: Palette = Palette::new([150, 46, 152], BONE, INK);
 pub const GRAPE_DEEP: Palette = Palette::new([82, 56, 162], BONE, INK);
 pub const NAVY: Palette = Palette::new([30, 46, 110], BONE, INK);
+pub const NAVY_PUNCH: Palette = Palette::new([52, 40, 122], BONE, INK);
+pub const NAVY_LOUD: Palette = Palette::new([22, 58, 102], BONE, INK);
 /// Reverb: sky, with a shade per mode.
 pub const SKY: Palette = Palette::new([62, 140, 228], BONE, INK);
 pub const SKY_DEEP: Palette = Palette::new([44, 108, 204], BONE, INK);

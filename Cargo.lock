@@ -1265,6 +1265,7 @@ dependencies = [
  "padisah-eq",
  "padisah-fx-art",
  "padisah-fx-dsp",
+ "padisah-limiter",
  "padisah-reverb",
  "padisah-saturator",
  "rustfft",
@@ -2009,6 +2010,17 @@ dependencies = [
  "nih_plug",
  "nih_plug_egui",
  "padisah-fx-art",
+]
+
+[[package]]
+name = "padisah-limiter"
+version = "0.1.0"
+dependencies = [
+ "nih_plug",
+ "nih_plug_egui",
+ "padisah-fx-art",
+ "padisah-fx-dsp",
+ "padisah-fx-ui",
 ]
 
 [[package]]

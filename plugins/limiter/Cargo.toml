@@ -1,0 +1,28 @@
+[package]
+name = "padisah-limiter"
+description = "Padisah Limiter: clean, punch and loud brickwall limiting with true peak and a loudness meter"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+homepage.workspace = true
+repository.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[[bin]]
+name = "padisah-limiter"
+path = "src/main.rs"
+required-features = ["standalone"]
+
+[features]
+default = ["plugin"]
+plugin = ["dep:nih_plug", "dep:nih_plug_egui", "dep:padisah-fx-ui"]
+standalone = ["plugin", "nih_plug/standalone"]
+
+[dependencies]
+padisah-fx-dsp.workspace = true
+padisah-fx-art.workspace = true
+padisah-fx-ui = { workspace = true, optional = true }
+nih_plug = { workspace = true, optional = true }
+nih_plug_egui = { workspace = true, optional = true }

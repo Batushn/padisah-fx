@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/mascots.png" alt="Pep the habanero, Puff the cloud, Loop the snail, Squeeze the accordion and Trill the songbird" width="1000">
+  <img src="docs/mascots.png" alt="Pep the habanero, Puff the cloud, Loop the snail, Squeeze the accordion, Trill the songbird and Brick the brick" width="1000">
 </p>
 
 <h1 align="center">Padisah FX</h1>
@@ -17,7 +17,7 @@
 
 ---
 
-> **Beta.** Five plugins are out and sound good, more are on the way.
+> **Beta.** Six plugins are out and sound good, more are on the way.
 > Settings and parameter ids may still change between versions, so don't
 > bet a finished mix on them yet. Bug reports and ideas are very welcome.
 
@@ -44,7 +44,7 @@ Plugins that sound as good as the expensive ones and are a joy to look at.
 | **Padisah Delay** | mint | Loop, a snail that repeats itself | beta |
 | **Padisah Compressor** | grape | Squeeze, a squishy accordion | beta |
 | **Padisah EQ** | teal | Trill, a songbird with a tuning-fork tail | beta |
-| Padisah Limiter | navy | a stout little wall | planned |
+| **Padisah Limiter** | navy | Brick, a stout little wall | beta |
 
 ## Padisah Reverb
 
@@ -237,6 +237,53 @@ In [Padisah](https://github.com/Batushn/padisah)'s mixer the same sound
 runs with a simpler fixed layout: a low cut, a low shelf, two bells, a
 high shelf and a high cut.
 
+## Padisah Limiter
+
+<p align="center"><img src="docs/limiter.webp" alt="Padisah Limiter with Brick" width="860"></p>
+
+A look-ahead brickwall limiter for the end of the chain. Gain is the huge
+numerals: drag them up and the track gets louder while nothing gets past
+the Ceiling.
+
+- **Three characters**:
+  - **Clean**: the gain eases in over the whole look-ahead and the release
+    lengthens while it keeps working, so dense mixes don't pump.
+  - **Punch**: the gain comes in later, so the front of each hit gets
+    through before the wall: punchier drums, a touch more edge.
+  - **Loud**: a soft clipper shaves the peaks first and the release is
+    quicker. The loudest, with some grit when pushed.
+- **True peak** looks between the samples (8x), so the peaks a DAC or an
+  MP3/AAC encoder would make stay under the ceiling too.
+- **Ceiling**, **Release**, **Look-ahead** (0.1 to 5 ms) and stereo
+  **Link**. The latency is fixed at 5 ms whatever the look-ahead, so
+  changing it never shifts your timing.
+- **Unity gain** takes the gain back off at the output: hear what the
+  limiting does to the sound, not how much louder it got.
+- **Loudness meter** (EBU R128): momentary, short-term and integrated
+  LUFS and the true peak of the output. Click the integrated reading to
+  start it over.
+
+The right half shows the last few seconds: what hits the wall faint, what
+comes out in ink, the ceiling dashed, and the gain reduction hanging below.
+
+**Brick** stands on the numerals and holds back a wave. The harder the
+limiter works the bigger the wave: Brick leans into it with a palm on
+the water and a fist up, squints, sweats, and the spray flies over its
+head. Punch puts boxing gloves on it, Loud a hard hat, and with true peak
+on it wears a gold star.
+
+<p align="center"><img src="docs/limiter-punch-loud.png" alt="Punch and Loud" width="860"></p>
+
+Measured (`cargo run -p lab --release --bin limiter`), hot drums and bass
+pushed 12 dB into a -1 dB ceiling:
+- No sample ever passes the ceiling in any character, and with true peak
+  on the 8x-interpolated waveform stays under it as well (worst -1.08
+  dBTP).
+- From -11.7 LUFS the track comes out at -8.9 (Clean), -7.7 (Punch) and
+  -4.3 LUFS (Loud).
+- The meter reads a -23 dBFS 1 kHz tone at exactly -23.0 LUFS.
+- About 1.4% of one core with true peak and the meter, 0.9% without.
+
 ## Padisah Saturator
 
 <p align="center"><img src="docs/saturator.webp" alt="Padisah Saturator with Pep" width="860"></p>
@@ -300,6 +347,7 @@ cargo xtask bundle padisah-saturator --release
 cargo xtask bundle padisah-delay --release
 cargo xtask bundle padisah-compressor --release
 cargo xtask bundle padisah-eq --release
+cargo xtask bundle padisah-limiter --release
 
 # standalone apps, handy for trying things out
 cargo run -p padisah-reverb --features standalone --release
@@ -310,7 +358,8 @@ cargo run -p lab --release --bin reverb    # reverb: decay, density, stereo, CPU
 cargo run -p lab --release --bin delay     # delay: timing, loop colour, runaway, wow, CPU
 cargo run -p lab --release --bin compressor # compressor: static curve, timing, colour, CPU
 cargo run -p lab --release --bin eq        # eq: drawn vs heard, slopes, dynamics, colour, CPU
-cargo run -p lab --release --bin puff      # mascot poses as SVG (also pep, loop, squeeze, trill)
+cargo run -p lab --release --bin limiter   # limiter: ceiling, true peak, loudness, CPU
+cargo run -p lab --release --bin puff      # mascot poses as SVG (also pep, loop, squeeze, trill, brick)
 ```
 
 ### Using the DSP in your own app
@@ -337,6 +386,7 @@ plugins/reverb     dsp.rs (no deps), puff.rs (the mascot), the plugin and editor
 plugins/delay      dsp.rs (no deps), snail.rs (the mascot), the plugin and editor
 plugins/compressor dsp.rs (no deps), squeeze.rs (the mascot), the plugin and editor
 plugins/eq         dsp.rs (no deps), trill.rs (the mascot), spectrum.rs, the plugin and editor
+plugins/limiter    dsp.rs (no deps, with the loudness meter), brick.rs (the mascot), the plugin and editor
 tools/lab          offline measurements and mascot sheets
 xtask              bundler (NIH-plug)
 ```
@@ -350,7 +400,7 @@ xtask              bundler (NIH-plug)
 - [x] Compressor and Squeeze, with four characters and Smash
 - [x] EQ and Trill: eight bands, dynamics, mid/side, solo, clean,
       console and vintage curves, analyser
-- [ ] Limiter, with its own mascot
+- [x] Limiter and Brick: clean, punch and loud, true peak, loudness meter
 - [ ] Presets
 - [ ] Signed release builds
 - [ ] Fixes for the remaining `clap-validator` state tests (an upstream

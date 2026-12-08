@@ -41,6 +41,7 @@ jobs:
           cargo xtask bundle padisah-delay --release
           cargo xtask bundle padisah-compressor --release
           cargo xtask bundle padisah-eq --release
+          cargo xtask bundle padisah-limiter --release
       - name: Measure
         if: runner.os == 'Linux'
         run: |
@@ -49,6 +50,7 @@ jobs:
           cargo run -p lab --release --bin delay
           cargo run -p lab --release --bin compressor
           cargo run -p lab --release --bin eq
+          cargo run -p lab --release --bin limiter
       - uses: actions/upload-artifact@v4
         with:
           name: padisah-fx-${{ matrix.name }}

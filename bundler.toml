@@ -12,3 +12,6 @@ name = "Padisah Compressor"
 
 [padisah-eq]
 name = "Padisah EQ"
+
+[padisah-limiter]
+name = "Padisah Limiter"
