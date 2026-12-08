@@ -47,6 +47,8 @@ struct View {
     meter_out: f32,
     last_model: Option<(Mode, Mode, f64)>,
     wet: f32,
+    /// Where the stage (and Puff) stands, following the numerals' centre.
+    stage_x: Option<f32>,
     puff: crate::mascot::Puff,
 }
 
@@ -62,6 +64,7 @@ impl Default for View {
             meter_out: 0.0,
             last_model: None,
             wet: 0.0,
+            stage_x: None,
             puff: crate::mascot::Puff::default(),
         }
     }
@@ -121,20 +124,29 @@ fn poster(ui: &mut egui::Ui, setter: &ParamSetter, p: &ReverbParams, view: &mut 
     let appear = ease(t / 0.45);
     let painter = ui.painter().clone();
 
-    // ---------------------------------------------------------------- numerals
+    // ------------------------------------------------------------- stage
+    // Puff is the star: a big sun behind it, Puff standing on top of the
+    // Decay numerals, which hold it up like a plinth.
     let two = ease((view.decay - 9.4) / 0.6);
-    let size = 322.0 - 78.0 * two;
-    let origin = o + Vec2::new(22.0, 108.0 + (322.0 - size) * 1.22);
+    let size = 250.0 - 46.0 * two;
+    let origin = o + Vec2::new(28.0, full.height() - 22.0 - 1.18 * size);
+    let top = origin.y + size * 0.322;
+    let sx = *view.stage_x.get_or_insert(o.x + 200.0);
+    padisah_fx_ui::stage(&painter, Pos2::new(sx, top - 84.0), 136.0 * appear, pal);
+
+    // ---------------------------------------------------------------- numerals
     // the echo: a faint copy trailing behind, further with longer decays
-    let echo = (view.decay / 20.0).sqrt() * 16.0 + 4.0;
+    let echo = (view.decay / 20.0).sqrt() * 14.0 + 4.0;
     padisah_fx_ui::odometer(&painter, origin + Vec2::new(echo, -echo * 0.5), view.decay, size, pal.type_.gamma_multiply(0.18));
     let area = padisah_fx_ui::odometer(&painter, origin, view.decay, size, pal.type_);
     let num = ui.interact(area.shrink2(Vec2::new(0.0, size * 0.18)), ui.id().with("decay-num"), Sense::click_and_drag());
     padisah_fx_ui::param_drag(ui, &num, setter, &p.decay, 0.003);
     num.on_hover_text("Drag to set the decay · double-click resets");
+    let sx = sx + (area.center().x - sx) * approach(dt, 0.12);
+    view.stage_x = Some(sx);
 
-    // Puff sits on the numerals
-    let feet = Pos2::new(origin.x + size * 0.86, origin.y + size * 0.322);
+    // Puff stands in the middle of the numerals
+    let feet = Pos2::new(sx, top);
     let hit = ui.interact(view.puff.bounds(), ui.id().with("puff"), Sense::click());
     let input = crate::mascot::Input {
         dt,
@@ -153,7 +165,7 @@ fn poster(ui: &mut egui::Ui, setter: &ParamSetter, p: &ReverbParams, view: &mut 
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     view.puff.update(&input);
-    view.puff.draw(&painter, feet, 0.8, &input);
+    view.puff.draw(&painter, feet, 1.15, &input);
 
     // ------------------------------------------------------------- title
     painter.text(o + Vec2::new(34.0, 34.0), Align2::LEFT_CENTER, "Padisah FX Reverb", bold(23.0), pal.type_.gamma_multiply(appear));

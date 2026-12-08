@@ -12,4 +12,7 @@ padisah-fx-dsp.workspace = true
 padisah-fx-art.workspace = true
 padisah-saturator = { path = "../../plugins/saturator", default-features = false }
 padisah-reverb = { path = "../../plugins/reverb", default-features = false }
+padisah-delay = { path = "../../plugins/delay", default-features = false }
+padisah-compressor = { path = "../../plugins/compressor", default-features = false }
+padisah-eq = { path = "../../plugins/eq", default-features = false }
 rustfft = "6"

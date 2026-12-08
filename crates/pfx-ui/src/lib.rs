@@ -15,7 +15,7 @@ pub use nih_plug_egui::egui;
 use egui::{Color32, Context, FontData, FontDefinitions, FontFamily, Id};
 use std::sync::Arc;
 
-pub use widgets::{choice, knob, level_line, odometer, param_drag, toggle};
+pub use widgets::{choice, knob, level_line, odometer, param_drag, stage, toggle};
 
 /// The colours of one poster.
 #[derive(Clone, Copy, Debug, PartialEq)]

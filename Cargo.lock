@@ -1260,6 +1260,9 @@ dependencies = [
 name = "lab"
 version = "0.1.0"
 dependencies = [
+ "padisah-compressor",
+ "padisah-delay",
+ "padisah-eq",
  "padisah-fx-art",
  "padisah-fx-dsp",
  "padisah-reverb",
@@ -1956,6 +1959,39 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "36820e9051aca1014ddc75770aab4d68bc1e9e632f0f5627c4086bc216fb583b"
 dependencies = [
  "ttf-parser",
+]
+
+[[package]]
+name = "padisah-compressor"
+version = "0.1.0"
+dependencies = [
+ "nih_plug",
+ "nih_plug_egui",
+ "padisah-fx-art",
+ "padisah-fx-dsp",
+ "padisah-fx-ui",
+]
+
+[[package]]
+name = "padisah-delay"
+version = "0.1.0"
+dependencies = [
+ "nih_plug",
+ "nih_plug_egui",
+ "padisah-fx-art",
+ "padisah-fx-dsp",
+ "padisah-fx-ui",
+]
+
+[[package]]
+name = "padisah-eq"
+version = "0.1.0"
+dependencies = [
+ "nih_plug",
+ "nih_plug_egui",
+ "padisah-fx-art",
+ "padisah-fx-dsp",
+ "padisah-fx-ui",
 ]
 
 [[package]]

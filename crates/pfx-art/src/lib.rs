@@ -256,6 +256,8 @@ pub struct Mood {
     pub flag: bool,
     /// 0..1 a character setting (the Reverb's Era).
     pub tone: f32,
+    /// A variant the mascot shows (the Delay's Twist), 0 is plain.
+    pub style: u8,
     pub look: [f32; 2],
     pub blink: f32,
     pub happy: f32,

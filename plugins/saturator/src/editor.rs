@@ -51,6 +51,8 @@ struct View {
     /// The model before the last switch and when it switched, for the
     /// subtitle's hand-over.
     last_model: Option<(Model, Model, f64)>,
+    /// Where the stage (and Pep) stands, following the numerals' centre.
+    stage_x: Option<f32>,
     pep: crate::mascot::Pep,
 }
 
@@ -66,6 +68,7 @@ impl Default for View {
             meter_in: 0.0,
             meter_out: 0.0,
             last_model: None,
+            stage_x: None,
             pep: crate::mascot::Pep::default(),
         }
     }
@@ -119,14 +122,19 @@ fn poster(ui: &mut egui::Ui, setter: &ParamSetter, p: &SaturatorParams, view: &m
     let appear = ease(t / 0.45);
     let painter = ui.painter().clone();
 
+    // ------------------------------------------------------------- stage
+    // Pep is the star: a big sun behind it, Pep standing on top of the
+    // Drive numerals, which hold it up like a plinth.
+    let two = ease((view.drive - 9.4) / 0.6);
+    let size = 250.0 - 46.0 * two;
+    let origin = o + Vec2::new(28.0, full.height() - 22.0 - 1.18 * size);
+    let top = origin.y + size * 0.322;
+    let sx = *view.stage_x.get_or_insert(o.x + 200.0);
+    padisah_fx_ui::stage(&painter, Pos2::new(sx, top - 92.0), 136.0 * appear, pal);
+
     // ---------------------------------------------------------------- numerals
     // the value is the control: drag it
-    // two-digit values get a little smaller so they keep clear of the curve
-    let two = ease((view.drive - 9.4) / 0.6);
-    let size = 322.0 - 78.0 * two;
-    // keep the numerals standing on the same baseline as they shrink
-    let origin = o + Vec2::new(22.0, 108.0 + (322.0 - size) * 1.22);
-    let shift = view.heat * 13.0;
+    let shift = view.heat * 11.0;
     // misregistered layer first, then the type on top
     if shift > 0.4 {
         padisah_fx_ui::odometer(&painter, origin + Vec2::new(shift, -shift * 0.55), view.drive, size, pal.ink.gamma_multiply(0.92));
@@ -135,9 +143,11 @@ fn poster(ui: &mut egui::Ui, setter: &ParamSetter, p: &SaturatorParams, view: &m
     let num = ui.interact(area.shrink2(Vec2::new(0.0, size * 0.18)), ui.id().with("drive-num"), Sense::click_and_drag());
     padisah_fx_ui::param_drag(ui, &num, setter, &p.drive, 0.003);
     num.on_hover_text("Drag to drive · double-click resets");
+    let sx = sx + (area.center().x - sx) * approach(dt, 0.12);
+    view.stage_x = Some(sx);
 
-    // Pep stands on the numerals
-    let feet = Pos2::new(origin.x + size * 0.9, origin.y + size * 0.322);
+    // Pep stands in the middle of the numerals
+    let feet = Pos2::new(sx, top);
     let hit = ui.interact(view.pep.bounds(), ui.id().with("pep"), Sense::click());
     let input = crate::mascot::Input {
         dt,
@@ -155,7 +165,7 @@ fn poster(ui: &mut egui::Ui, setter: &ParamSetter, p: &SaturatorParams, view: &m
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     view.pep.update(&input);
-    view.pep.draw(&painter, feet, 0.8, &input);
+    view.pep.draw(&painter, feet, 0.98, &input);
 
     // ------------------------------------------------------------- title
     let title_col = pal.type_.gamma_multiply(appear);

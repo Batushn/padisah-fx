@@ -286,3 +286,13 @@ pub fn odometer(p: &Painter, origin: Pos2, value: f32, size: f32, col: Color32) 
     cx += dw;
     Rect::from_min_max(origin, Pos2::new(cx, origin.y + dh))
 }
+
+/// The mascot's stage: a big flat sun behind it, in a tone just off the
+/// paper, with a thin ring around it like a print mark.
+pub fn stage(p: &Painter, centre: Pos2, r: f32, pal: &Palette) {
+    if r < 1.0 {
+        return;
+    }
+    p.circle_filled(centre, r, crate::mix(pal.paper, pal.type_, 0.075));
+    p.circle_stroke(centre, r + 10.0, crate::stroke(1.6, crate::mix(pal.paper, pal.type_, 0.12)));
+}

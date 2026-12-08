@@ -3,3 +3,12 @@ name = "Padisah Saturator"
 
 [padisah-reverb]
 name = "Padisah Reverb"
+
+[padisah-delay]
+name = "Padisah Delay"
+
+[padisah-compressor]
+name = "Padisah Compressor"
+
+[padisah-eq]
+name = "Padisah EQ"

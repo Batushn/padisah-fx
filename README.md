@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/mascots.png" alt="Pep the habanero and Puff the cloud" width="760">
+  <img src="docs/mascots.png" alt="Pep the habanero, Puff the cloud, Loop the snail, Squeeze the accordion and Trill the songbird" width="1000">
 </p>
 
 <h1 align="center">Padisah FX</h1>
@@ -17,7 +17,7 @@
 
 ---
 
-> **Beta.** Two plugins are out and sound good, many more are on the way.
+> **Beta.** Five plugins are out and sound good, more are on the way.
 > Settings and parameter ids may still change between versions, so don't
 > bet a finished mix on them yet. Bug reports and ideas are very welcome.
 
@@ -34,17 +34,17 @@ Plugins that sound as good as the expensive ones and are a joy to look at.
 - **A mascot per effect.** Drawn flat, animated live, reacting to what the
   effect is doing.
 - **Plain Rust DSP.** Each effect's sound is a dependency-free module, so
-  any app can host it. The [Padisah](https://github.com/Batushn) sampler
+  any app can host it. The [Padisah](https://github.com/Batushn/padisah) sampler
   runs these effects directly in its mixer.
 
 | Plugin | Colour | Mascot | State |
 | --- | --- | --- | --- |
 | **Padisah Saturator** | tomato | Pep, a habanero | beta |
 | **Padisah Reverb** | sky | Puff, a cloud | beta |
-| Padisah EQ | teal | a tuning-fork bird | planned |
-| Padisah Compressor | grape | a squishy accordion | planned |
+| **Padisah Delay** | mint | Loop, a snail that repeats itself | beta |
+| **Padisah Compressor** | grape | Squeeze, a squishy accordion | beta |
+| **Padisah EQ** | teal | Trill, a songbird with a tuning-fork tail | beta |
 | Padisah Limiter | navy | a stout little wall | planned |
-| Padisah Delay | mint | a snail that repeats itself | planned |
 
 ## Padisah Reverb
 
@@ -76,6 +76,166 @@ eras it goes sepia.
 Measured (`cargo run -p lab --release --bin reverb`): decay within ±1% of
 the setting from 0.5 to 8 s in every mode, full echo density by 100 ms,
 left/right correlation about 0, about 2.7% of one core.
+
+## Padisah Delay
+
+<p align="center"><img src="docs/delay.webp" alt="Padisah Delay with Loop" width="860"></p>
+
+A stereo echo with a feedback loop that colours every repeat: each pass runs
+through the cut filters, the character's own colour and a soft saturator,
+so the echoes get darker, thinner and rounder as they fade.
+
+- **Four characters**: Clean (exact digital echoes), Tape (wow and flutter,
+  a low head bump, highs fading each pass), Analog (a dark, chorusy bucket
+  brigade) and Dub (a narrow band and heavy saturation).
+- **Time** in milliseconds, or **Sync** to the host tempo in note values
+  from 1/32 to a whole note, with dotted and triplet values. Changing the
+  time glides, so the pitch bends like a tape machine changing speed.
+- **Stereo**, **Ping-pong** (the echoes bounce between the sides) or
+  **Wide** (the right side repeats at 1.5x, straight against dotted).
+- **Feedback** goes to 110%: past 100% the loop swells into
+  self-oscillation and the saturator holds it at a level, for dub sirens.
+- **Hold** loops what is in the line forever and lets nothing new in.
+- **Twist** changes how the line is read, with overlapping grains:
+  - **Reverse**: every echo plays the last stretch of time backwards.
+  - **Crystal**: short reversed grains shifted by **Pitch**; fed back, each
+    repeat climbs (or falls) again, into glassy, glittering cascades.
+  - **Shimmer**: forward grains shifted by Pitch, rising with every repeat.
+  - **Scatter**: grains from random places, now forwards, now backwards.
+
+  **Pitch** (±12 semitones) and **Splice** (the grain length, 20 to 500 ms)
+  shape them.
+- Wobble, Grit, low/high cut in the loop, Ducking, Mix and Output.
+
+The right half draws the echoes one hit makes along a timeline, left side
+up and right side down, and lights each one as you hear it.
+
+**Loop** stands on the time numerals. Its shell's spiral turns faster as the
+echoes get louder, ghost shells trail off behind it (more with more
+Feedback, further apart with longer times), its eye stalks reach up when
+it is loud, and the shell rusts with Grit. Held, it tucks in and dozes.
+With Reverse and Crystal it turns round; Crystal makes its shell ice-glass
+and Shimmer a golden one, both glittering; with Scatter the ghost shells
+jump about.
+
+<p align="center"><img src="docs/delay-twists.png" alt="Reverse, Crystal, Shimmer and Scatter" width="860"></p>
+
+<p align="center"><img src="docs/delay-dub-pingpong.png" alt="Dub, ping-pong" width="640"></p>
+
+Measured (`cargo run -p lab --release --bin delay`): echoes land on the
+exact sample from 1 ms to 2 s, Feedback at 110% settles between -5 and
+-13 dBFS depending on the character, Tape's wow sways about ±20 cents at
+full Wobble, Crystal and Shimmer land exactly on the set pitch, about
+0.5% of one core.
+
+## Padisah Compressor
+
+<p align="center"><img src="docs/compressor.webp" alt="Padisah Compressor with Squeeze" width="860"></p>
+
+A compressor with a soft knee and four characters, from transparent to
+loud and proud.
+
+- **Clean**: exact peak detection, the attack and release you set.
+- **Opto**: a light cell. Slower to grab, and the release stretches the
+  longer it has been working, so it never pumps; Colour adds even harmonics.
+- **FET**: five times faster attack and a quicker release, for snap and
+  bite; Colour pushes the odd harmonics.
+- **Glue**: RMS detection and a knee of at least 10 dB, to hold a bus
+  together.
+- **Smash** presses every button in: 20:1, no knee, an instant attack, a
+  short release and drive, for parallel crush (use it with **Mix**).
+
+Threshold, Ratio (1:1 to 20:1), Attack, Release, Knee, Makeup with
+**Auto gain**, **Auto release** (program-dependent), a sidechain highpass
+(**SC HPF**, so the kick doesn't pump the whole mix), stereo **Link**,
+**Colour**, Mix and Output.
+
+The Threshold is the poster's numerals: drag them. On the right, the
+transfer curve as a thick ink stroke with a dot riding it where your
+signal is, and the last few seconds of gain reduction hanging from the top
+like a curtain over the input.
+
+**Squeeze** stands on the Threshold and is the gain reduction meter: its
+bellows fold up as the compressor works and puff air out as it lets go.
+It squints when it is working hard, blushes with Colour and goes red and
+shouts when smashed. Opto gives it a light bulb that glows with the
+reduction, FET a lightning badge, and Glue a drip of glue.
+
+<p align="center"><img src="docs/compressor-characters.png" alt="Opto, FET, Glue and Smash" width="860"></p>
+
+Measured (`cargo run -p lab --release --bin compressor`): the static curve
+lands within 0.02 dB of the maths, attack and release take the time they
+say (10 ms in, about 130 ms out in Clean), Smash grabs in under 0.1 ms,
+about 0.35% of one core.
+
+## Padisah EQ
+
+<p align="center"><img src="docs/eq.webp" alt="Padisah EQ with Trill" width="900"></p>
+
+A dynamic EQ where the curve is the instrument: it fills the window, with
+the live spectrum (input and output) behind it.
+
+- **Up to eight bands.** Double-click the curve to add one where you
+  clicked (a cut at the very ends, a bell anywhere else).
+  - Drag a dot to move it; hold Shift to go slow.
+  - Scroll on it for Q; Shift-scroll to make it dynamic.
+  - Double-click a dot to bypass it.
+  - Alt-click or middle-click it, or press Delete, to remove it.
+  - Right-click it for everything else.
+- **Shapes**: bell, low and high shelf, low and high cut (12, 24, 36 or
+  48 dB/oct, Q sets the resonance), notch, band pass and tilt.
+- **Placement** per band: stereo, left, right, mid or side, so you can,
+  say, cut mud from the middle only or open up the sides' top end.
+- **Dynamic bands.** Give a band a Range and a Threshold:
+  - With a negative Range it cuts only when its own frequency region gets
+    loud, which tames a harsh resonance or a boomy note only when it rings.
+  - With a positive Range it lifts the band when it plays.
+  - The dot shows the range as a bar and the live gain as a moving point,
+    and the curve moves with it.
+- **Solo** a band to hear just its region, and **Bypass** it to compare.
+- **Global controls**:
+  - **Scale** sets the size of every move at once (-100% to 200%).
+  - **Auto gain** holds the loudness steady as the curve changes.
+  - **Attack** and **Release** set how fast the dynamic bands move.
+  - **Output** sets the level.
+- **Readout.** The pointer shows its frequency, the nearest note and the
+  gain, and the graph's range switches between ±6, ±12 and ±24 dB.
+
+Three characters:
+
+- **Clean**: the curves exactly as drawn, nothing added.
+- **Console**: proportional Q (a bell narrows as you push it, the way
+  console EQs feel), shelves with a little overshoot, and a desk's line
+  stage (odd harmonics around -50 dB).
+- **Vintage**: a passive valve EQ: broad bells, gentle shelves, the famous
+  dip just above a boosted low shelf, and a valve stage (2nd harmonic
+  leading, around -35 dB).
+
+Every band is a linear trapezoidal state-variable filter, and the curve on
+screen is computed from the same coefficients, so what you see is what
+you hear.
+
+**Trill** stands on the selected band's numerals and wears your EQ:
+- Boost the lows and its belly fills out.
+- Push the mids and it raises its wings.
+- Lift the highs and its crest stands up; cut them and it droops.
+- It sings with the level, notes floating up, and its tuning-fork tail
+  rings.
+- Console puts headphones on it, Vintage a bow tie.
+
+<p align="center"><img src="docs/eq-console-vintage.png" alt="Console and Vintage" width="900"></p>
+
+Measured (`cargo run -p lab --release --bin eq`):
+- With eight bands, the drawn curve and the output agree within 0.05 dB
+  from 25 Hz to 18 kHz in every character.
+- The cuts fall exactly 12/24/36/48 dB an octave.
+- A dynamic band leaves the signal alone under its threshold, works at
+  4:1 above it and stops at its range.
+- Eight dynamic bands use about 0.33% of one core.
+
+In [Padisah](https://github.com/Batushn/padisah)'s mixer the same sound
+runs with a simpler fixed layout: a low cut, a low shelf, two bells, a
+high shelf and a high cut.
 
 ## Padisah Saturator
 
@@ -137,6 +297,9 @@ and OpenGL development packages as well (the exact list is in
 ```sh
 cargo xtask bundle padisah-reverb --release      # → target/bundled/*.clap, *.vst3
 cargo xtask bundle padisah-saturator --release
+cargo xtask bundle padisah-delay --release
+cargo xtask bundle padisah-compressor --release
+cargo xtask bundle padisah-eq --release
 
 # standalone apps, handy for trying things out
 cargo run -p padisah-reverb --features standalone --release
@@ -144,7 +307,10 @@ cargo run -p padisah-reverb --features standalone --release
 cargo test --workspace --release
 cargo run -p lab --release                 # saturator: harmonics, aliasing, CPU
 cargo run -p lab --release --bin reverb    # reverb: decay, density, stereo, CPU
-cargo run -p lab --release --bin puff      # mascot poses as SVG
+cargo run -p lab --release --bin delay     # delay: timing, loop colour, runaway, wow, CPU
+cargo run -p lab --release --bin compressor # compressor: static curve, timing, colour, CPU
+cargo run -p lab --release --bin eq        # eq: drawn vs heard, slopes, dynamics, colour, CPU
+cargo run -p lab --release --bin puff      # mascot poses as SVG (also pep, loop, squeeze, trill)
 ```
 
 ### Using the DSP in your own app
@@ -168,6 +334,9 @@ crates/pfx-art     flat vector drawing for the mascots, fonts
 crates/pfx-ui      the poster look for egui: palettes, numerals, knobs, choices
 plugins/saturator  dsp.rs (no deps), pep.rs (the mascot), the plugin and editor
 plugins/reverb     dsp.rs (no deps), puff.rs (the mascot), the plugin and editor
+plugins/delay      dsp.rs (no deps), snail.rs (the mascot), the plugin and editor
+plugins/compressor dsp.rs (no deps), squeeze.rs (the mascot), the plugin and editor
+plugins/eq         dsp.rs (no deps), trill.rs (the mascot), spectrum.rs, the plugin and editor
 tools/lab          offline measurements and mascot sheets
 xtask              bundler (NIH-plug)
 ```
@@ -176,7 +345,12 @@ xtask              bundler (NIH-plug)
 
 - [x] Saturator and Pep
 - [x] Reverb and Puff, with eras, shimmer and ducking
-- [ ] EQ, Compressor, Limiter, Delay, each with its own mascot
+- [x] Delay and Loop, with sync, ping-pong, runaway feedback, hold and
+      reverse/crystal/shimmer/scatter twists
+- [x] Compressor and Squeeze, with four characters and Smash
+- [x] EQ and Trill: eight bands, dynamics, mid/side, solo, clean,
+      console and vintage curves, analyser
+- [ ] Limiter, with its own mascot
 - [ ] Presets
 - [ ] Signed release builds
 - [ ] Fixes for the remaining `clap-validator` state tests (an upstream

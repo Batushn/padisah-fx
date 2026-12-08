@@ -108,6 +108,8 @@ pub enum SvfMode {
     Lowpass,
     Highpass,
     Bandpass,
+    /// Band-pass with unity gain at the centre.
+    BandpassNorm,
     Bell,
     LowShelf,
     HighShelf,
@@ -118,6 +120,8 @@ pub enum SvfMode {
 /// workhorse for EQ bands.
 #[derive(Clone, Copy, Debug)]
 pub struct Svf {
+    g: f32,
+    k: f32,
     a1: f32,
     a2: f32,
     a3: f32,
@@ -131,6 +135,8 @@ pub struct Svf {
 impl Default for Svf {
     fn default() -> Self {
         Self {
+            g: 0.0,
+            k: 1.0,
             a1: 0.0,
             a2: 0.0,
             a3: 0.0,
@@ -160,6 +166,7 @@ impl Svf {
             SvfMode::Lowpass => (m0, m1, m2) = (0.0, 0.0, 1.0),
             SvfMode::Highpass => (m0, m1, m2) = (1.0, -k, -1.0),
             SvfMode::Bandpass => (m0, m1, m2) = (0.0, 1.0, 0.0),
+            SvfMode::BandpassNorm => (m0, m1, m2) = (0.0, k, 0.0),
             SvfMode::Notch => (m0, m1, m2) = (1.0, -k, 0.0),
             SvfMode::Bell => {
                 k = 1.0 / (q * a);
@@ -174,6 +181,7 @@ impl Svf {
                 (m0, m1, m2) = (a * a, k * (1.0 - a) * a, 1.0 - a * a);
             }
         }
+        (self.g, self.k) = (g, k);
         self.a1 = 1.0 / (1.0 + g * (g + k));
         self.a2 = g * self.a1;
         self.a3 = g * self.a2;
@@ -194,6 +202,30 @@ impl Svf {
         self.ic1 = 0.0;
         self.ic2 = 0.0;
     }
+
+    /// Carry on from another filter's state (new coefficients, no click).
+    pub fn take_state(&mut self, from: &Svf) {
+        self.ic1 = from.ic1;
+        self.ic2 = from.ic2;
+    }
+
+    /// The exact gain (linear) at `hz`. The trapezoidal SVF is the
+    /// prewarped bilinear transform of its analog prototype, so this is
+    /// that prototype at the warped frequency: no sampling, for drawing
+    /// curves.
+    pub fn magnitude(&self, hz: f32, rate: f32) -> f32 {
+        if self.g <= 0.0 {
+            return self.m0.abs();
+        }
+        let w = (PI * (hz / rate).min(0.4999)).tan() / self.g;
+        // H(jw) = m0 + (m1 jw + m2) / (1 - w² + j k w)
+        let (dr, di) = (1.0 - w * w, self.k * w);
+        let (nr, ni) = (self.m2, self.m1 * w);
+        let d2 = dr * dr + di * di;
+        let re = self.m0 + (nr * dr + ni * di) / d2;
+        let im = (ni * dr - nr * di) / d2;
+        (re * re + im * im).sqrt()
+    }
 }
 
 #[cfg(test)]
@@ -210,6 +242,30 @@ mod tests {
             }
         }
         peak
+    }
+
+    #[test]
+    fn svf_magnitude_matches_the_filter() {
+        let rate = 48_000.0;
+        let cases = [
+            (SvfMode::Bell, 1000.0, 1.4, 9.0),
+            (SvfMode::Bell, 300.0, 0.5, -12.0),
+            (SvfMode::LowShelf, 120.0, 0.707, 8.0),
+            (SvfMode::HighShelf, 6000.0, 0.707, -6.0),
+            (SvfMode::Highpass, 80.0, 0.707, 0.0),
+            (SvfMode::Lowpass, 9000.0, 1.3, 0.0),
+        ];
+        for (mode, fc, q, db) in cases {
+            let f = Svf::new(mode, fc, q, db, rate);
+            for hz in [40.0, 200.0, 1000.0, 5000.0, 15000.0] {
+                let mut g = f;
+                let measured = gain_at(|x| g.process(x), hz, rate);
+                let maths = f.magnitude(hz, rate);
+                let err = 20.0 * (measured / maths).log10();
+                // peak picking misses a little at 15 kHz (3 samples a cycle)
+                assert!(err.abs() < 0.1, "{mode:?} {fc} at {hz}: {measured} vs {maths}");
+            }
+        }
     }
 
     #[test]

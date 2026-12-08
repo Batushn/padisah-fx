@@ -80,6 +80,8 @@ impl ParamInfo {
     /// The value as text, with its unit.
     pub fn format(&self, v: f32) -> String {
         match self.kind {
+            // whole numbers once they are big enough ("375 ms", "120 Hz")
+            ParamKind::Linear(unit) if v.abs() >= 100.0 => format!("{v:.0}{unit}"),
             ParamKind::Linear(unit) => format!("{v:.1}{unit}"),
             ParamKind::Db => {
                 if v.abs() < 0.05 {
@@ -129,6 +131,8 @@ pub trait Effect: Send {
     fn set_param(&mut self, index: usize, value: f32);
     /// Bypass without changing the latency (no clicks, nothing shifts).
     fn set_bypass(&mut self, bypass: bool);
+    /// The host's tempo, for effects that sync to it. Ignored by default.
+    fn set_tempo(&mut self, _bpm: f32) {}
     fn process(&mut self, x: [f32; 2]) -> [f32; 2];
     /// Latency in samples; constant for an instance.
     fn latency(&self) -> usize;

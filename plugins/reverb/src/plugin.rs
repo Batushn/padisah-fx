@@ -220,7 +220,7 @@ fn read_wav16(path: &str) -> Option<Vec<[f32; 2]>> {
         let len = u32::from_le_bytes([b[i + 4], b[i + 5], b[i + 6], b[i + 7]]) as usize;
         if &b[i..i + 4] == b"data" {
             let data = &b[i + 8..(i + 8 + len).min(b.len())];
-            let s: Vec<f32> = data.chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]]) as f32 / 32768.0).collect();
+            let s: Vec<f32> = data.as_chunks::<2>().0.iter().map(|c| i16::from_le_bytes(*c) as f32 / 32768.0).collect();
             return Some(s.chunks_exact(ch.max(1)).map(|f| [f[0], *f.get(1).unwrap_or(&f[0])]).collect());
         }
         i += 8 + len + (len & 1);

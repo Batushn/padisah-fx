@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/pfx-art", "crates/pfx-dsp", "crates/pfx-ui", "plugins/saturator", "plugins/reverb", "tools/lab", "xtask"]
+members = ["crates/pfx-art", "crates/pfx-dsp", "crates/pfx-ui", "plugins/saturator", "plugins/reverb", "plugins/delay", "plugins/compressor", "plugins/eq", "tools/lab", "xtask"]
 
 [workspace.package]
 version = "0.1.0"
