@@ -66,15 +66,20 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
         run: |
-          name=padisah-fx-${GITHUB_REF_NAME}-${{ matrix.name }}
+          # no version in the name, so releases/latest/download links never change
+          name=padisah-fx-${{ matrix.name }}
           mkdir -p "dist/$name"
           cp -r target/bundled/*.clap target/bundled/*.vst3 "dist/$name/"
           cp README.md LICENSE "dist/$name/"
+          if [ "$RUNNER_OS" != "Windows" ]; then cp packaging/install.sh "dist/$name/"; fi
           cd dist && 7z a "../$name.zip" "$name" > /dev/null
       - name: Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: padisah-fx-*.zip
-          prerelease: ${{ contains(github.ref_name, '-') }}
+          name: Padisah FX ${{ github.ref_name }}
+          # a full release, so it is "latest" and the README's links find it
+          prerelease: false
+          make_latest: true
           body_path: docs/RELEASE_NOTES.md

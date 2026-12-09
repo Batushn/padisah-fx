@@ -15,6 +15,14 @@
   <img src="https://img.shields.io/badge/license-MIT%20(VST3%20builds%20GPLv3)-6c6" alt="license">
 </p>
 
+<p align="center">
+  <b>Download:</b>
+  <a href="https://github.com/Batushn/padisah-fx/releases/latest/download/padisah-fx-linux.zip">Linux</a> ·
+  <a href="https://github.com/Batushn/padisah-fx/releases/latest/download/padisah-fx-windows.zip">Windows</a> ·
+  <a href="https://github.com/Batushn/padisah-fx/releases/latest/download/padisah-fx-macos.zip">macOS</a>
+  (all six plugins, CLAP and VST3; <a href="#install">how to install</a>)
+</p>
+
 ---
 
 > **Beta.** Six plugins are out and sound good, more are on the way.
@@ -341,11 +349,22 @@ click it.
 
 ## Install
 
-Download the zip for your system from the
-**[latest release](https://github.com/Batushn/padisah-fx/releases)** (beta),
-or build the plugins yourself (below).
+Download the zip for your system. Each has all six plugins as CLAP and
+VST3:
 
-Copy the bundles to:
+| | |
+| --- | --- |
+| **Linux** (x86_64) | [padisah-fx-linux.zip](https://github.com/Batushn/padisah-fx/releases/latest/download/padisah-fx-linux.zip) |
+| **Windows** (x64) | [padisah-fx-windows.zip](https://github.com/Batushn/padisah-fx/releases/latest/download/padisah-fx-windows.zip) |
+| **macOS** (Apple Silicon) | [padisah-fx-macos.zip](https://github.com/Batushn/padisah-fx/releases/latest/download/padisah-fx-macos.zip) |
+
+- **Linux and macOS:** unzip, then run `bash install.sh` in the folder.
+  It copies the plugins to your CLAP and VST3 folders.
+- **Windows:** unzip and copy the bundles by hand (folders below).
+
+Then rescan plugins in your DAW. All releases are on the
+[releases page](https://github.com/Batushn/padisah-fx/releases), or build
+them yourself (below).
 
 | OS | CLAP | VST3 |
 | --- | --- | --- |
@@ -353,8 +372,9 @@ Copy the bundles to:
 | Windows | `C:\Program Files\Common Files\CLAP` | `C:\Program Files\Common Files\VST3` |
 | macOS | `~/Library/Audio/Plug-Ins/CLAP` | `~/Library/Audio/Plug-Ins/VST3` |
 
-The macOS builds are unsigned, so you may have to allow them in System
-Settings → Privacy & Security.
+The macOS builds are unsigned. `install.sh` clears the quarantine flag; if
+a DAW still refuses them, allow them under System Settings → Privacy &
+Security.
 
 ## Build
 
