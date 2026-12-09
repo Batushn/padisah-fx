@@ -8,6 +8,7 @@
 #![allow(semicolon_in_expressions_from_non_local_macros)]
 
 pub mod dsp;
+pub mod presets;
 pub mod pep;
 
 #[cfg(feature = "plugin")]

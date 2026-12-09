@@ -774,6 +774,7 @@ pub mod effect {
             ParamInfo::new("shimmer", "Shimmer", 0.0, 1.0, 0.0, ParamKind::Percent),
             ParamInfo::new("ducking", "Ducking", 0.0, 1.0, 0.0, ParamKind::Percent),
         ],
+        presets: crate::presets::PRESETS,
     };
 
     pub struct ReverbEffect {

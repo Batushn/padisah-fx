@@ -111,11 +111,13 @@ struct View {
     drag: Option<Drag>,
     offsets: [f32; MAX_BANDS],
     trill: crate::mascot::Trill,
+    presets: padisah_fx_ui::presets::Presets,
 }
 
 impl Default for View {
     fn default() -> Self {
         Self {
+            presets: padisah_fx_ui::presets::Presets::new("eq", crate::presets::PRESETS),
             text: String::new(),
             old_text: String::new(),
             changed: -10.0,
@@ -335,6 +337,10 @@ fn poster(ui: &mut egui::Ui, setter: &ParamSetter, p: &EqParams, view: &mut View
     // ------------------------------------------------------------- band panel
     let panel = Rect::from_min_max(Pos2::new(plot.min.x - 24.0, o.y + 446.0), Pos2::new(full.max.x - 24.0, full.max.y - 12.0));
     band_panel(ui, setter, p, &s, selected, panel, pal);
+
+    // ------------------------------------------------------------- presets
+    let bar = Rect::from_min_size(o + Vec2::new(330.0, 18.0), Vec2::new(230.0, 32.0));
+    view.presets.ui(ui, bar, setter, p, &p.preset, pal);
 }
 
 /// Pills in a row; returns the one clicked.

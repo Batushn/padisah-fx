@@ -71,6 +71,9 @@ fn demo<T: std::str::FromStr>(key: &str, default: T) -> T {
 pub struct CompressorParams {
     #[persist = "editor-state"]
     pub editor_state: Arc<EguiState>,
+    /// The preset last picked (shown in the editor).
+    #[persist = "preset"]
+    pub preset: Arc<std::sync::RwLock<String>>,
 
     #[id = "mode"]
     pub mode: EnumParam<ModeParam>,
@@ -109,6 +112,7 @@ impl Default for CompressorParams {
         let d = Settings::default();
         Self {
             editor_state: EguiState::from_size(crate::editor::WIDTH, crate::editor::HEIGHT),
+            preset: Arc::new(std::sync::RwLock::new(String::new())),
             mode: EnumParam::new(
                 "Mode",
                 ModeParam::from_index(demo("PFX_DEMO_MODE", 0usize).min(3)),
@@ -360,3 +364,14 @@ impl Vst3Plugin for Compressor {
 
 nih_export_clap!(Compressor);
 nih_export_vst3!(Compressor);
+
+#[cfg(test)]
+mod preset_tests {
+    #[test]
+    fn factory_presets_fit_the_parameters() {
+        let params = super::CompressorParams::default();
+        padisah_fx_ui::presets::check(&params, crate::presets::PRESETS).unwrap();
+        let wrong = crate::dsp::effect::INFO.preset_problems();
+        assert!(wrong.is_empty(), "{wrong:?}");
+    }
+}

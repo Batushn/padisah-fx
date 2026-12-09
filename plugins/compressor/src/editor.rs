@@ -55,11 +55,13 @@ struct View {
     stage_x: Option<f32>,
     curve: Option<[f32; 61]>,
     squeeze: crate::mascot::Squeeze,
+    presets: padisah_fx_ui::presets::Presets,
 }
 
 impl Default for View {
     fn default() -> Self {
         Self {
+            presets: padisah_fx_ui::presets::Presets::new("compressor", crate::presets::PRESETS),
             text: String::new(),
             old_text: String::new(),
             changed: -10.0,
@@ -364,6 +366,10 @@ fn poster(
             padisah_fx_ui::toggle(ui, setter, &p.auto_makeup, "Auto gain", pal, 14.0);
         },
     );
+
+    // ------------------------------------------------------------- presets
+    let bar = Rect::from_min_size(o + Vec2::new(290.0, 18.0), Vec2::new(230.0, 32.0));
+    view.presets.ui(ui, bar, setter, p, &p.preset, pal);
 }
 
 /// The transfer curve: input dB across, output dB up, the unity line

@@ -586,6 +586,7 @@ pub mod effect {
             ParamInfo::new("auto", "Auto gain", 0.0, 1.0, 1.0, ParamKind::Toggle),
             ParamInfo::new("os", "Oversampling", 0.0, 3.0, 2.0, ParamKind::Choice(FACTORS)),
         ],
+        presets: crate::presets::PRESETS,
     };
 
     pub struct SaturatorEffect {

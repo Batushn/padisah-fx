@@ -8,6 +8,7 @@
 
 pub mod family;
 pub mod mascot;
+pub mod presets;
 pub mod widgets;
 
 pub use nih_plug_egui::egui;

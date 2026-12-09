@@ -54,11 +54,13 @@ struct View {
     /// Where the stage (and Pep) stands, following the numerals' centre.
     stage_x: Option<f32>,
     pep: crate::mascot::Pep,
+    presets: padisah_fx_ui::presets::Presets,
 }
 
 impl Default for View {
     fn default() -> Self {
         Self {
+            presets: padisah_fx_ui::presets::Presets::new("saturator", crate::presets::PRESETS),
             drive: 0.0,
             drive_vel: 0.0,
             curve: None,
@@ -268,4 +270,8 @@ fn poster(ui: &mut egui::Ui, setter: &ParamSetter, p: &SaturatorParams, view: &m
             padisah_fx_ui::toggle(ui, setter, &p.auto_gain, "Auto gain", pal, 14.0);
         },
     );
+
+    // ------------------------------------------------------------- presets
+    let bar = Rect::from_min_size(o + Vec2::new(290.0, 18.0), Vec2::new(230.0, 32.0));
+    view.presets.ui(ui, bar, setter, p, &p.preset, pal);
 }

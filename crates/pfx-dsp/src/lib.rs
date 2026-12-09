@@ -8,6 +8,7 @@ pub mod delay;
 pub mod effect;
 pub mod filter;
 pub mod oversample;
+pub mod preset;
 pub mod smooth;
 
 /// Decibels to linear gain.

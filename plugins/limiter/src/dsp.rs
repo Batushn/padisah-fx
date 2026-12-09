@@ -634,6 +634,7 @@ pub mod effect {
             ParamInfo::new("truepeak", "True peak", 0.0, 1.0, 1.0, ParamKind::Toggle),
             ParamInfo::new("link", "Link", 0.0, 1.0, 1.0, ParamKind::Percent),
         ],
+        presets: crate::presets::PRESETS,
     };
 
     pub struct LimiterEffect {

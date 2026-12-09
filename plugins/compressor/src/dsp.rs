@@ -393,6 +393,7 @@ pub mod effect {
             ParamInfo::new("mix", "Mix", 0.0, 1.0, 1.0, ParamKind::Percent),
             ParamInfo::new("output", "Output", -18.0, 18.0, 0.0, ParamKind::Db).bipolar(),
         ],
+        presets: crate::presets::PRESETS,
     };
 
     pub struct CompressorEffect {

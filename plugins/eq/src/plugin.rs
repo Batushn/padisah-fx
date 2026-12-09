@@ -148,6 +148,9 @@ pub const NONE: u8 = u8::MAX;
 pub struct EqParams {
     #[persist = "editor-state"]
     pub editor_state: Arc<EguiState>,
+    /// The preset last picked (shown in the editor).
+    #[persist = "preset"]
+    pub preset: Arc<std::sync::RwLock<String>>,
     /// The band the numerals and the panel show.
     #[persist = "band"]
     pub band: Arc<AtomicU8>,
@@ -179,6 +182,7 @@ impl Default for EqParams {
         let starts = if demo("PFX_DEMO_PRESET", 0u8) == 1 { demo_bands() } else { [BandSettings::default(); MAX_BANDS] };
         Self {
             editor_state: EguiState::from_size(crate::editor::WIDTH, crate::editor::HEIGHT),
+            preset: Arc::new(std::sync::RwLock::new(String::new())),
             band: Arc::new(AtomicU8::new(if starts[0].used { demo("PFX_DEMO_BAND", 3u8) } else { NONE })),
             analyser: Arc::new(AtomicU8::new(2)),
             solo: Arc::new(AtomicU8::new(NONE)),
@@ -400,3 +404,14 @@ impl Vst3Plugin for Eq {
 
 nih_export_clap!(Eq);
 nih_export_vst3!(Eq);
+
+#[cfg(test)]
+mod preset_tests {
+    #[test]
+    fn factory_presets_fit_the_parameters() {
+        let params = super::EqParams::default();
+        padisah_fx_ui::presets::check(&params, crate::presets::PRESETS).unwrap();
+        let wrong = crate::dsp::effect::INFO.preset_problems();
+        assert!(wrong.is_empty(), "{wrong:?}");
+    }
+}

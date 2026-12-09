@@ -2010,6 +2010,7 @@ dependencies = [
  "nih_plug",
  "nih_plug_egui",
  "padisah-fx-art",
+ "padisah-fx-dsp",
 ]
 
 [[package]]

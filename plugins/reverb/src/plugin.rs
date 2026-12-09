@@ -84,6 +84,9 @@ fn demo<T: std::str::FromStr>(key: &str, default: T) -> T {
 pub struct ReverbParams {
     #[persist = "editor-state"]
     pub editor_state: Arc<EguiState>,
+    /// The preset last picked (shown in the editor).
+    #[persist = "preset"]
+    pub preset: Arc<std::sync::RwLock<String>>,
 
     #[id = "mode"]
     pub mode: EnumParam<ModeParam>,
@@ -123,6 +126,7 @@ impl Default for ReverbParams {
         let mode = ModeParam::from_index(demo("PFX_DEMO_MODE", 1usize).min(3));
         Self {
             editor_state: EguiState::from_size(crate::editor::WIDTH, crate::editor::HEIGHT),
+            preset: Arc::new(std::sync::RwLock::new(String::new())),
             mode: EnumParam::new("Mode", mode),
             decay: FloatParam::new(
                 "Decay",
@@ -325,3 +329,14 @@ impl Vst3Plugin for Reverb {
 
 nih_export_clap!(Reverb);
 nih_export_vst3!(Reverb);
+
+#[cfg(test)]
+mod preset_tests {
+    #[test]
+    fn factory_presets_fit_the_parameters() {
+        let params = super::ReverbParams::default();
+        padisah_fx_ui::presets::check(&params, crate::presets::PRESETS).unwrap();
+        let wrong = crate::dsp::effect::INFO.preset_problems();
+        assert!(wrong.is_empty(), "{wrong:?}");
+    }
+}

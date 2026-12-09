@@ -93,6 +93,9 @@ fn demo_drive(default: f32) -> f32 {
 pub struct SaturatorParams {
     #[persist = "editor-state"]
     pub editor_state: Arc<EguiState>,
+    /// The preset last picked (shown in the editor).
+    #[persist = "preset"]
+    pub preset: Arc<std::sync::RwLock<String>>,
 
     #[id = "model"]
     pub model: EnumParam<ModelParam>,
@@ -119,6 +122,7 @@ impl Default for SaturatorParams {
         let d = Settings::default();
         Self {
             editor_state: EguiState::from_size(crate::editor::WIDTH, crate::editor::HEIGHT),
+            preset: Arc::new(std::sync::RwLock::new(String::new())),
             model: EnumParam::new("Model", demo_model()),
             drive: FloatParam::new(
                 "Drive",
@@ -344,3 +348,14 @@ impl Vst3Plugin for Saturator {
 
 nih_export_clap!(Saturator);
 nih_export_vst3!(Saturator);
+
+#[cfg(test)]
+mod preset_tests {
+    #[test]
+    fn factory_presets_fit_the_parameters() {
+        let params = super::SaturatorParams::default();
+        padisah_fx_ui::presets::check(&params, crate::presets::PRESETS).unwrap();
+        let wrong = crate::dsp::effect::INFO.preset_problems();
+        assert!(wrong.is_empty(), "{wrong:?}");
+    }
+}

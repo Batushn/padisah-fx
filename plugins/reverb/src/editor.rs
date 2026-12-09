@@ -50,11 +50,13 @@ struct View {
     /// Where the stage (and Puff) stands, following the numerals' centre.
     stage_x: Option<f32>,
     puff: crate::mascot::Puff,
+    presets: padisah_fx_ui::presets::Presets,
 }
 
 impl Default for View {
     fn default() -> Self {
         Self {
+            presets: padisah_fx_ui::presets::Presets::new("reverb", crate::presets::PRESETS),
             decay: 0.0,
             decay_vel: 0.0,
             tail: None,
@@ -283,4 +285,8 @@ fn poster(ui: &mut egui::Ui, setter: &ParamSetter, p: &ReverbParams, view: &mut 
         ui.add_space(18.0);
         padisah_fx_ui::choice(ui, setter, &p.era, None, pal, 14.0);
     });
+
+    // ------------------------------------------------------------- presets
+    let bar = Rect::from_min_size(o + Vec2::new(290.0, 18.0), Vec2::new(230.0, 32.0));
+    view.presets.ui(ui, bar, setter, p, &p.preset, pal);
 }

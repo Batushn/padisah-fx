@@ -46,6 +46,27 @@ Plugins that sound as good as the expensive ones and are a joy to look at.
 | **Padisah EQ** | teal | Trill, a songbird with a tuning-fork tail | beta |
 | **Padisah Limiter** | navy | Brick, a stout little wall | beta |
 
+### Presets
+
+<p align="center"><img src="docs/presets.png" alt="The preset list on Padisah Compressor" width="640"></p>
+
+Every plugin comes with 8 to 14 factory presets, grouped by what they're
+for (Vocals, Drums, Mix bus, Creative and so on). The picker sits at the
+top of each poster:
+
+- **‹ ›** step through the presets; click the name for the whole list.
+- A `*` after the name means you have changed something since loading it.
+- Type a name at the bottom of the list and **Save** to keep your own
+  sound. Hover one of yours and click **×** to delete it.
+- Your presets are small text files, shared by the plugins and
+  [Padisah](https://github.com/Batushn/padisah)'s mixer:
+  - Linux: `~/.config/padisah-fx/presets/<effect>/`
+  - macOS: `~/Library/Application Support/Padisah FX/Presets/<effect>/`
+  - Windows: `%APPDATA%\Padisah FX\Presets\<effect>\`
+
+Presets set parameters through the host like a knob move, so loading one
+can be undone and automated.
+
 ## Padisah Reverb
 
 <p align="center"><img src="docs/reverb.webp" alt="Padisah Reverb with Puff" width="860"></p>
@@ -401,7 +422,7 @@ xtask              bundler (NIH-plug)
 - [x] EQ and Trill: eight bands, dynamics, mid/side, solo, clean,
       console and vintage curves, analyser
 - [x] Limiter and Brick: clean, punch and loud, true peak, loudness meter
-- [ ] Presets
+- [x] Presets: factory sets for every plugin, your own saved as files
 - [ ] Signed release builds
 - [ ] Fixes for the remaining `clap-validator` state tests (an upstream
       NIH-plug issue: 40 of 44 pass)

@@ -697,6 +697,7 @@ pub mod effect {
             ParamInfo::new("pitch", "Pitch", -12.0, 12.0, 12.0, ParamKind::Linear(" st")).bipolar(),
             ParamInfo::new("splice", "Splice", 20.0, 500.0, 120.0, ParamKind::Linear(" ms")),
         ],
+        presets: crate::presets::PRESETS,
     };
 
     pub struct DelayEffect {

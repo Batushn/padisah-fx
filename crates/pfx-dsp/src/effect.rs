@@ -115,11 +115,29 @@ pub struct EffectInfo {
     /// The family accent, RGB.
     pub accent: [u8; 3],
     pub params: &'static [ParamInfo],
+    /// Factory presets, by parameter id.
+    pub presets: &'static [crate::preset::Preset],
 }
 
 impl EffectInfo {
     pub fn param_index(&self, id: &str) -> Option<usize> {
         self.params.iter().position(|p| p.id == id)
+    }
+
+    /// Preset values outside their parameter's range (for tests). Ids the
+    /// effect doesn't have are fine: they belong to the plugin.
+    pub fn preset_problems(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        for pr in self.presets {
+            for (id, v) in pr.values {
+                if let Some(p) = self.params.iter().find(|p| p.id == *id) {
+                    if *v < p.min - 1e-6 || *v > p.max + 1e-6 {
+                        out.push(format!("{}: {id} = {v} outside {}..{}", pr.name, p.min, p.max));
+                    }
+                }
+            }
+        }
+        out
     }
 }
 

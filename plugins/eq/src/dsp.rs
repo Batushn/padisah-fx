@@ -636,6 +636,7 @@ pub mod effect {
             ParamInfo::new("highcut", "High cut", 1000.0, CUT_TOP, CUT_TOP, ParamKind::Linear(" Hz")),
             ParamInfo::new("output", "Output", -18.0, 18.0, 0.0, ParamKind::Db).bipolar(),
         ],
+        presets: crate::presets::CLASSIC,
     };
 
     /// The six classic bands' slots.
