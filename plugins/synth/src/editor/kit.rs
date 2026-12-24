@@ -575,7 +575,7 @@ impl<'a> Kit<'a> {
 
     /// A slightly darker area that holds a group.
     pub fn panel(&self, rect: Rect) {
-        self.ui.painter().rect_filled(rect, 12.0, mix(self.pal.paper, self.pal.type_, 0.055));
+        self.ui.painter().rect_filled(rect, 12.0, mix(self.pal.paper, self.pal.type_, 0.09));
     }
 
     /// A dark plate to draw on.

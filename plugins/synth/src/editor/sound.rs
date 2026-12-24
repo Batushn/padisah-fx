@@ -223,8 +223,8 @@ impl Kit<'_> {
         let pos = self.live.targets.iter().position(|x| P(*x) == d).map_or(self.norm(d), |k| crate::link::take(&self.p.link.seen.moved[k])) * 256.0;
         let list = &self.s.outlines[i].1;
         let n = list.len();
-        let depth = if n > 1 { Vec2::new(46.0, -30.0) } else { Vec2::ZERO };
-        let base = Rect::from_min_size(Pos2::new(b.min.x + 12.0, b.min.y + 44.0), Vec2::new(b.width() - 24.0 - depth.x, 34.0));
+        let depth = if n > 1 { Vec2::new(46.0, -22.0) } else { Vec2::ZERO };
+        let base = Rect::from_min_size(Pos2::new(b.min.x + 12.0, b.min.y + 49.0), Vec2::new(b.width() - 24.0 - depth.x, 32.0));
         let front = if on { pal.paper } else { mix(pal.type_, pal.paper, 0.45) };
         for (k, f) in list.iter().enumerate().rev() {
             let z = if n > 1 { k as f32 / (n - 1) as f32 } else { 0.0 };

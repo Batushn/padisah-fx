@@ -207,6 +207,12 @@ fn poster(ui: &mut egui::Ui, set: &ParamSetter, p: &SynthParams, s: &mut View, p
         }
     }
     let mut k = Kit { ui, set, p, s, pal, patch, live, dt, now, wheel: true };
+    #[cfg(feature = "standalone")]
+    if now < 0.5 && k.s.undo.is_empty() {
+        if let Ok(f) = std::env::var("PFX_DEMO_PRESET") {
+            k.open_file(std::path::Path::new(&f), None);
+        }
+    }
     k.files();
     k.top();
     k.s.osc_rects = None;

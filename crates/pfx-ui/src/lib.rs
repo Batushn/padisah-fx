@@ -38,14 +38,19 @@ impl Palette {
         }
     }
 
+    /// Dark type on light paper. The eye forgives light type more.
+    fn dark(&self) -> bool {
+        self.type_.g() < self.paper.g()
+    }
+
     /// Secondary text.
     pub fn soft(&self) -> Color32 {
-        mix(self.paper, self.type_, 0.72)
+        mix(self.paper, self.type_, if self.dark() { 0.89 } else { 0.72 })
     }
 
     /// Faint lines and tracks.
     pub fn faint(&self) -> Color32 {
-        mix(self.paper, self.type_, 0.32)
+        mix(self.paper, self.type_, if self.dark() { 0.5 } else { 0.32 })
     }
 
     fn lerp(&self, o: &Palette, t: f32) -> Palette {
