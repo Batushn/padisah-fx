@@ -9,8 +9,12 @@ use std::sync::{Arc, Mutex, OnceLock};
 /// Samples per frame, as Serum uses.
 pub const FRAME: usize = 2048;
 pub const MAX_FRAMES: usize = 256;
-/// Halvings of the harmonic count: 1024 down to 1.
-pub const LEVELS: usize = 11;
+/// Copies with fewer and fewer harmonics, two an octave: 1024, 724, 512
+/// down to 1.
+pub const LEVELS: usize = 21;
+/// The highest harmonic worth playing. Two copies an octave always leave
+/// some up to 21 kHz; more would only fold back when something bends them.
+pub const TOP_HZ: f32 = 30_000.0;
 
 pub(crate) fn fft(n: usize, inverse: bool) -> Arc<dyn Fft<f32>> {
     type Plans = HashMap<(usize, bool), Arc<dyn Fft<f32>>>;
@@ -31,13 +35,13 @@ pub(crate) fn fft(n: usize, inverse: bool) -> Arc<dyn Fft<f32>> {
 
 /// Harmonics of a level.
 pub const fn harmonics(level: usize) -> usize {
-    (FRAME / 2) >> level
+    [FRAME / 2, 724][level % 2] >> (level / 2)
 }
 
 /// Points per cycle of a level: enough for the interpolation to be clean,
 /// fewer where the harmonics are few.
 const fn size(level: usize) -> usize {
-    let (n, most) = (harmonics(level) * 16, 2 * FRAME);
+    let (n, most) = ((harmonics(level) * 16).next_power_of_two(), 2 * FRAME);
     if n > most {
         most
     } else if n < 64 {
@@ -114,7 +118,7 @@ impl Wavetable {
                 let mut buf = vec![Complex32::default(); n];
                 for s in &spectra[..frames.min(spectra.len())] {
                     buf.fill(Complex32::default());
-                    for k in 1..h.min(s.len()).min(n / 2) {
+                    for k in 1..(h + 1).min(s.len()).min(n / 2).min(FRAME / 2) {
                         buf[k] = s[k] * 0.5;
                         buf[n - k] = s[k].conj() * 0.5;
                     }
@@ -139,15 +143,15 @@ impl Wavetable {
     }
 
     /// The level whose top harmonic at `step` cycles per sample stays under
-    /// `top` of the sample rate. At twice the host's rate 0.75 is safe: what
-    /// folds back lands above the audible half.
+    /// `top` of the sample rate.
     #[inline]
     pub fn level_for(step: f32, top: f32) -> usize {
         let room = top / step.abs().max(1e-9);
         if room >= harmonics(0) as f32 {
             return 0;
         }
-        ((harmonics(0) as f32 / room).log2().ceil() as usize).min(LEVELS - 1)
+        // the last levels are rounded down, which only helps
+        ((harmonics(0) as f32 / room).log2() * 2.0).ceil().min((LEVELS - 1) as f32) as usize
     }
 
     /// The two levels to read between for a wave `pace` times too fast for
@@ -155,10 +159,12 @@ impl Wavetable {
     /// limit `pace` was measured against.
     #[inline]
     pub fn between_levels(pace: f32) -> (usize, f32) {
+        use std::f32::consts::SQRT_2;
         let bits = (pace.max(1e-9) * harmonics(0) as f32).to_bits();
-        let l = (bits >> 23) as i32 - 126;
-        // the bits after the exponent run from 0 to 1 over an octave
-        let t = f32::from_bits((bits & 0x7f_ffff) | 0x3f80_0000) - 1.0;
+        // the bits after the exponent run from 1 to 2 over an octave
+        let m = f32::from_bits((bits & 0x7f_ffff) | 0x3f80_0000);
+        let l = ((bits >> 23) as i32 - 127) * 2 + 1;
+        let (l, t) = if m < SQRT_2 { (l, (m - 1.0) / (SQRT_2 - 1.0)) } else { (l + 1, (m - SQRT_2) / (2.0 - SQRT_2)) };
         if l < 0 {
             (0, 0.0)
         } else if l as usize >= LEVELS - 1 {
@@ -170,7 +176,7 @@ impl Wavetable {
 
     /// A frame as points for drawing.
     pub fn outline(&self, frame: usize, points: usize) -> Vec<f32> {
-        let c = self.cycle(2, frame);
+        let c = self.cycle(4, frame);
         (0..points).map(|i| c.read(i as f32 / points as f32)).collect()
     }
 }
@@ -325,6 +331,29 @@ fn vowels(t: f32, order: &[usize], width: f32) -> Spec {
     })
 }
 
+/// The same mouth without the chest behind it: a weak fundamental, wide
+/// formants, and phases that spread the energy over the cycle instead of
+/// piling it up in one spike.
+fn mouth(t: f32, order: &[usize]) -> Spec {
+    let p = t * (order.len() - 1) as f32;
+    let i = (p as usize).min(order.len().saturating_sub(2));
+    let f = p - i as f32;
+    let (a, b) = (VOWELS[order[i]], VOWELS[order[i + 1]]);
+    let mut s = Spec::new();
+    for k in 1..FRAME / 2 {
+        let x = k as f32;
+        let mut g = 0.12;
+        for j in 0..3 {
+            let c = a[j].0 * (b[j].0 / a[j].0).powf(f);
+            let l = a[j].1 + (b[j].1 - a[j].1) * f;
+            g += l / (1.0 + ((x * 110.0 - c) / (1.8 * (80.0 + c * 0.08))).powi(2));
+        }
+        let low = [0.45, 0.8].get(k - 1).copied().unwrap_or(1.0);
+        s.add(k, g * low / x.powf(0.45) / (1.0 + (x / 260.0).powi(2)), 0.35 * x.powf(1.3));
+    }
+    s
+}
+
 fn fm(ratio: f32, index: f32) -> Spec {
     Spec::drawn(|x| (TAU * x + index * (TAU * ratio * x).sin()).sin())
 }
@@ -414,6 +443,7 @@ const OWN: &[(&str, usize, Recipe)] = &[
     }),
     ("Vowels", 128, |t| vowels(t, &[0, 1, 2, 3, 4], 1.0).peak(1.0)),
     ("Talk", 256, |t| vowels(t, &[4, 0, 2, 3, 1, 5, 0, 4, 2], 0.8).peak(1.0)),
+    ("Mouth", 256, |t| mouth(t, &[4, 0, 2, 3, 1, 5, 0, 4, 2]).peak(1.0)),
     ("Hum", 128, |t| vowels(t, &[4, 3, 5, 4], 1.4).shape(|k| 1.0 / (1.0 + k as f32 / 12.0)).peak(1.0)),
     ("FM Two", 64, |t| fm(2.0, 7.0 * t)),
     ("FM Three", 64, |t| fm(3.0, 6.0 * t)),
@@ -521,6 +551,8 @@ pub fn stand_in(path: &str) -> (&'static str, bool) {
     let table: &[(&[&str], &str)] = &[
         (&["default shapes"], "Default Shapes"),
         (&["basic shapes", "basic mini", "basic mg", "basic shape"], "Basic Shapes"),
+        // starts as something close to a sine
+        (&["analog four"], "Basic Shapes"),
         (&["saw to square", "sawroundedtosquare"], "Saw to Square"),
         (&["pwm", "pulse", "matrixy"], "Pulse Width"),
         (&["dying saw", "sawrounded", "warm saw", "saw drift", "oscar"], "Fading Saw"),
@@ -530,8 +562,8 @@ pub fn stand_in(path: &str) -> (&'static str, bool) {
         (&["longreece", "reese", "reece"], "Wide Reese"),
         (&["polysaw", "phasey", "sawphase", "supersaw", "hoover"], "Reese"),
         (&["string", "solina", "ensemble"], "Strings"),
-        (&["talking", "talk", "speak", "speek", "vowel", "voxy"], "Talk"),
-        (&["hum", "choir", "voice", "vocal", "vox", "aah", "ooh"], "Hum"),
+        (&["hum", "choir", "aah", "ooh"], "Hum"),
+        (&["talking", "talk", "speak", "speek", "vowel", "voice", "vocal", "vox"], "Mouth"),
         (&["growl", "yoi", "yah", "wub", "fwap"], "Growl"),
         (&["scream", "squeal", "squeak", "razor", "wraith"], "Scream"),
         (&["acid", "303", "filthy"], "Acid"),
@@ -551,7 +583,7 @@ pub fn stand_in(path: &str) -> (&'static str, bool) {
         (&["chord"], "Chord"),
         (&["noise", "static"], "Static"),
         (&["generative", "random"], "Random Partials"),
-        (&["saw", "jno", "juno", "mini", "jupiter", "analog four", "analog/", "bs2", "4088"], "Fading Saw"),
+        (&["saw", "jno", "juno", "mini", "jupiter", "analog/", "bs2", "4088"], "Fading Saw"),
         (&["sq"], "Fading Square"),
         (&["sine"], "Drive Sine"),
     ];
@@ -593,7 +625,7 @@ mod tests {
             let step = hz / 96000.0;
             let l = Wavetable::level_for(step, 0.75);
             assert!(harmonics(l) as f32 * step <= 0.75 + 1e-6);
-            assert!(l == 0 || harmonics(l - 1) as f32 * step > 0.75, "{hz} Hz keeps what fits");
+            assert!(l == 0 || harmonics(l - 1) as f32 * 1.01 * step > 0.75, "{hz} Hz keeps what fits");
         }
     }
 

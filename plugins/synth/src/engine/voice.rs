@@ -246,6 +246,11 @@ impl Voice {
         }
     }
 
+    /// For another rate; the voice must be silent.
+    pub fn set_rate(&mut self, rate: f32) {
+        self.filters.iter_mut().for_each(|f| f.set_rate(rate));
+    }
+
     fn roll(&mut self) -> f32 {
         self.rng ^= self.rng << 13;
         self.rng ^= self.rng >> 17;

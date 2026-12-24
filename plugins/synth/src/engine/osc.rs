@@ -10,7 +10,7 @@ use crate::names::*;
 use crate::patch::Multi;
 use crate::sample::{MultiSet, Sample};
 use crate::spec::{self, o};
-use crate::wave::{Cycle, Wavetable};
+use crate::wave::{Cycle, Wavetable, TOP_HZ};
 use std::sync::Arc;
 
 pub const MAX_UNISON: usize = 16;
@@ -564,9 +564,7 @@ impl Osc {
                 (f0.floor(), f1.floor(), 0.0, 1.0)
             };
             let (m0, m1) = if a == b { (0.0, 0.0) } else { (m0, m1) };
-            // a plain wave may fold where nobody hears it; what a warp works
-            // on may not
-            let top = if warps.iter().all(|w| matches!(w, Warp::Off | Warp::OddEven)) { 0.75 } else { 0.45 };
+            let top = (TOP_HZ / t.rate).min(0.45);
             let read = Read::new(table, [a as usize, b as usize], step * stretch / top, m0, (m1 - m0) * ramp);
             let mut y = [0.0f32; MAX_BLOCK];
             let own = (0..2).find(|k| matches!(warps[*k], Warp::SelfPd | Warp::Dlm));
@@ -1556,7 +1554,8 @@ impl Noise {
             }
             _ => {
                 for i in 0..len {
-                    let w = [self.white(); 2];
+                    // one for each side: noise that comes from everywhere
+                    let w = [self.white(), self.white()];
                     let y: [f32; 2] = match kind {
                         NoiseKind::Pink => std::array::from_fn(|c| {
                             let p = &mut self.pink[c];
@@ -1651,7 +1650,7 @@ impl Sub {
             self.fresh = false;
         }
         let step = (hz / rate).min(0.49);
-        let c = table.cycle(Wavetable::level_for(step, 0.75), v[s::SHAPE].round().max(0.0) as usize);
+        let c = table.cycle(Wavetable::level_for(step, (TOP_HZ / rate).min(0.45)), v[s::SHAPE].round().max(0.0) as usize);
         for i in 0..len {
             let y = c.read(self.phase);
             self.phase += step;

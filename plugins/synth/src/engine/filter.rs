@@ -241,9 +241,26 @@ const VOWELS: [[f32; 3]; 8] = [
     [300.0, 870.0, 2240.0],
 ];
 
+/// Steps this many samples apart are above hearing.
+fn often(rate: f32) -> usize {
+    if rate > 150_000.0 {
+        8
+    } else if rate > 70_000.0 {
+        4
+    } else {
+        2
+    }
+}
+
 impl Filter {
     pub fn new(rate: f32) -> Self {
-        Self { rate, often: if rate > 150_000.0 { 8 } else if rate > 70_000.0 { 4 } else { 2 }, kind: FilterKind::MgL12, ch: Default::default(), lines: Lines { buf: [vec![0.0; LINE], vec![0.0; LINE]], at: 0 }, last: None }
+        Self { rate, often: often(rate), kind: FilterKind::MgL12, ch: Default::default(), lines: Lines { buf: [vec![0.0; LINE], vec![0.0; LINE]], at: 0 }, last: None }
+    }
+
+    pub fn set_rate(&mut self, rate: f32) {
+        self.rate = rate;
+        self.often = often(rate);
+        self.reset();
     }
 
     /// Forgets everything. Cheap unless the delay lines were in use.

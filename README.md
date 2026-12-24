@@ -87,7 +87,7 @@ plays.**
 
 - **Five kinds of oscillator**, each with up to 16 unison voices and two
   warps:
-  - **Wavetable**: 39 tables of its own, or any WAV, FLAC or AIFF.
+  - **Wavetable**: 40 tables of its own, or any WAV, FLAC or AIFF.
   - **Sample**, **Multisample** (ten built-in instruments, or an SFZ),
     **Granular** and **Spectral**.
 - **Spectral** takes a recording apart into its partials, so you can hold

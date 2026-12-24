@@ -27,7 +27,7 @@ pub struct Distortion {
 
 impl Distortion {
     pub fn new(rate: f32, shapers: &[Curve; 2]) -> Self {
-        let over = Oversampler::new(if rate > 80000.0 { 2 } else { 4 });
+        let over = Oversampler::new(if rate > 80000.0 { 4 } else { 8 });
         let mut dry = [Delay::new(256), Delay::new(256)];
         dry.iter_mut().for_each(|d| d.set_len(over.latency()));
         // made on first use otherwise, which would be on the audio thread

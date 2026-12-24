@@ -1,6 +1,8 @@
 //! Plays notes through a preset into a WAV file:
 //! `render <preset> <out.wav> <seconds> <tempo> <key:start:length[:velocity]>...`
 //! (start and length in seconds). `-` as the preset plays the init patch.
+//! `id@time=value` among the notes turns a knob: from its last value in a
+//! straight line, as `macro1@4.4=0 macro1@7=100`.
 
 use padisah_synth::engine::{Synth, Transport};
 use padisah_synth::patch::Patch;
@@ -25,7 +27,14 @@ fn main() {
     let seconds: f32 = a[2].parse().unwrap();
     let tempo: f32 = a[3].parse().unwrap();
     let mut events = Vec::new();
+    // parameter, seconds, value
+    let mut turns: Vec<(usize, f32, f32)> = Vec::new();
     for n in &a[4..] {
+        if let Some((id, rest)) = n.split_once('@') {
+            let (at, v) = rest.split_once('=').expect("id@time=value");
+            turns.push((padisah_synth::spec::find(id).expect("a parameter"), at.parse().unwrap(), v.parse().unwrap()));
+            continue;
+        }
         let v: Vec<f32> = n.split(':').map(|x| x.parse().unwrap()).collect();
         events.push(((v[1] * rate) as usize, true, v[0] as u8, v.get(3).copied().unwrap_or(0.8)));
         events.push((((v[1] + v[2]) * rate) as usize, false, v[0] as u8, 0.0));
@@ -57,6 +66,20 @@ fn main() {
             k += 1;
         }
         let end = events.get(k).map_or(len, |e| e.0.min(len)).min(at + 256).max(at + 1);
+        let now = at as f32 / rate;
+        for (i, t, v) in &turns {
+            // the point after this moment decides, with the one before it
+            if *t < now && turns.iter().any(|u| u.0 == *i && u.1 >= now) || turns.iter().any(|u| u.0 == *i && u.1 >= now && u.1 < *t) {
+                continue;
+            }
+            let before = turns.iter().filter(|u| u.0 == *i && u.1 < now).max_by(|a, b| a.1.total_cmp(&b.1));
+            let v = match before {
+                Some(b) if *t > now => b.2 + (v - b.2) * (now - b.1) / (t - b.1),
+                None if *t > now => patch.values[*i],
+                _ => *v,
+            };
+            s.set(*i, v);
+        }
         s.process(&mut l[at..end], &mut r[at..end]);
         at = end;
     }

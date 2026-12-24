@@ -25,7 +25,7 @@ use padisah_fx_dsp::oversample::{Oversampler, MAX_FACTOR};
 use voice::{lfo_set, modulate, Channel, Mix, Shared, Sources, Voice, BUS1, DIRECT, MAIN};
 
 /// The longest stretch rendered at once, in samples of the engine's rate.
-pub const MAX_BLOCK: usize = 32;
+pub const MAX_BLOCK: usize = 64;
 /// And in samples of the host's.
 pub const TICK: usize = 16;
 /// Voices that may sound; a few more fade out behind them.
@@ -65,6 +65,15 @@ struct HeldKey {
     channel: u8,
     id: i32,
     velocity: f32,
+}
+
+/// How many times the host's rate the voices run at.
+fn factor(rate: f32, fine: bool) -> usize {
+    match (rate >= 80000.0, fine) {
+        (true, false) => 1,
+        (true, true) | (false, false) => 2,
+        (false, true) => 4,
+    }
 }
 
 pub struct Synth {
@@ -116,7 +125,7 @@ pub struct Synth {
 
 impl Synth {
     pub fn new(rate: f32, program: Box<Program>) -> Self {
-        let factor = if rate >= 80000.0 { 1 } else { 2 };
+        let factor = factor(rate, false);
         let specs = spec::specs();
         let base = spec::defaults();
         let norm: Vec<f32> = specs.iter().zip(&base).map(|(s, v)| s.norm(*v)).collect();
@@ -159,6 +168,21 @@ impl Synth {
             levels: [1.0; 3],
             rest: [0.0; 2],
         }
+    }
+
+    /// Runs the voices twice as fast as usual: what warps, drives and
+    /// filters fold back gets out of hearing. Ends all sound if that is a
+    /// change.
+    pub fn set_fine(&mut self, fine: bool) {
+        let f = factor(self.rate, fine);
+        if f == self.factor {
+            return;
+        }
+        self.silence();
+        self.factor = f;
+        self.down.iter_mut().flatten().for_each(|d| d.set_factor(f));
+        let rate = self.rate * f as f32;
+        self.voices.iter_mut().for_each(|v| v.set_rate(rate));
     }
 
     pub fn rate(&self) -> f32 {
@@ -605,8 +629,7 @@ impl Synth {
                 } else {
                     let mut b = [0.0f32; MAX_FACTOR];
                     for i in 0..n {
-                        b[0] = x[2 * i];
-                        b[1] = x[2 * i + 1];
+                        b[..self.factor].copy_from_slice(&x[self.factor * i..self.factor * (i + 1)]);
                         y[i] = self.down[k][c].down(&mut b);
                     }
                 }

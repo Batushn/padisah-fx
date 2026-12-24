@@ -106,6 +106,7 @@ unsafe impl Params for SynthParams {
             m.insert("editor-state".to_string(), s);
         }
         m.insert("patch".to_string(), self.patch().to_json());
+        m.insert("fine".to_string(), self.link.fine.load(Relaxed).to_string());
         m
     }
 
@@ -114,6 +115,9 @@ unsafe impl Params for SynthParams {
             if let Ok(s) = persist::deserialize_field::<EguiState>(s) {
                 persist::PersistentField::set(&self.editor_state, s);
             }
+        }
+        if let Some(Ok(f)) = saved.get("fine").map(|f| f.parse()) {
+            self.link.fine.store(f, Relaxed);
         }
         if let Some(Ok(p)) = saved.get("patch").map(|p| Patch::from_json(p)) {
             self.link.restore(p);
@@ -133,6 +137,8 @@ pub struct PadisahSynth {
     old: Option<(Box<crate::program::Program>, Option<Vec<f32>>)>,
     /// Samples since the last sound.
     quiet: u32,
+    /// The host is writing a file and has all the time it wants.
+    offline: bool,
     #[cfg(feature = "standalone")]
     demo: Option<Demo>,
 }
@@ -148,6 +154,7 @@ impl Default for PadisahSynth {
             wheel: 0.0,
             old: None,
             quiet: 0,
+            offline: false,
             #[cfg(feature = "standalone")]
             demo: Demo::from_env(),
         }
@@ -219,6 +226,7 @@ impl PadisahSynth {
                 }
             }
         }
+        s.set_fine(self.offline || link.fine.load(Relaxed));
         if link.panic.swap(false, Relaxed) {
             s.silence();
         }
@@ -315,6 +323,8 @@ impl Plugin for PadisahSynth {
             *last = self.params.list[i].value();
             s.jump(i, self.params.value(i));
         }
+        self.offline = config.process_mode == ProcessMode::Offline;
+        s.set_fine(self.offline || link.fine.load(Relaxed));
         self.synth = Some(s);
         // the new engine's wheels are at rest
         (self.bend, self.wheel) = (0.0, 0.0);

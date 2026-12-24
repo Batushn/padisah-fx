@@ -16,9 +16,10 @@ pub fn sat(x: f32) -> f32 {
 #[inline(always)]
 pub fn sin_turn(x: f32) -> f32 {
     let x = x - (x + 0.5).floor();
-    // a parabola refined once is good to 0.001; twice that is inaudible here
-    let y = x * (8.0 - 16.0 * x.abs());
-    y * (0.775 + 0.225 * y.abs())
+    // to a quarter and back, where few terms do
+    let z = (0.25 - (x.abs() - 0.25).abs()).copysign(x) * std::f32::consts::TAU;
+    let z2 = z * z;
+    z * (0.999_996_6 + z2 * (-0.166_648_24 + z2 * (0.008_306_29 - z2 * 0.000_183_63)))
 }
 
 #[inline(always)]
@@ -210,7 +211,7 @@ mod tests {
         for i in -400..400 {
             let x = i as f32 / 40.0;
             assert!((sat(x) - x.tanh()).abs() < 2e-3, "{x}");
-            assert!((sin_turn(x) - (x * std::f32::consts::TAU).sin()).abs() < 2e-3, "{x}");
+            assert!((sin_turn(x) - (x * std::f32::consts::TAU).sin()).abs() < 2e-5, "{x}");
         }
         for m in DistMode::ALL {
             for k in 0..=10 {

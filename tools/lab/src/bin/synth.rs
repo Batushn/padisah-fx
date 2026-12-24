@@ -1,7 +1,7 @@
 //! Synth measurements: tuning over the keyboard, aliasing of the wavetable
 //! oscillator and its warps, filter slopes, envelope times, what the
 //! factory presets cost.
-//! `cargo run -p lab --release --bin synth`
+//! `cargo run -p lab --release --bin synth [fine]`
 use padisah_synth::engine::{Synth, Transport};
 use padisah_synth::names::{FilterKind, Warp};
 use padisah_synth::patch::Patch;
@@ -22,6 +22,7 @@ fn synth(p: &Patch) -> Synth {
         s.jump(i, *v);
     }
     s.set_transport(Transport { tempo: 120.0, beat: Some(0.0), playing: true });
+    s.set_fine(FINE.load(std::sync::atomic::Ordering::Relaxed));
     s
 }
 
@@ -32,6 +33,9 @@ fn run(s: &mut Synth, n: usize) -> Vec<f32> {
     }
     l
 }
+
+/// Whether the voices run at the fine rate, for the whole run.
+static FINE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// The power of each bin of a held note, once it has settled.
 fn spectrum(p: &Patch, key: u8) -> Vec<f64> {
@@ -87,6 +91,7 @@ fn plain() -> Patch {
 }
 
 fn main() {
+    FINE.store(std::env::args().any(|a| a == "fine"), std::sync::atomic::Ordering::Relaxed);
     let mut report = String::new();
     let mut say = |line: String| {
         println!("{line}");

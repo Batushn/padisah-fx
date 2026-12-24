@@ -172,6 +172,9 @@ pub struct Link {
     pub seen: Seen,
     /// Asks the engine to let go of everything.
     pub panic: AtomicBool,
+    /// Voices at four times the host's rate instead of two. A choice about
+    /// this computer, so presets leave it alone.
+    pub fine: AtomicBool,
     worker: OnceLock<std::thread::Thread>,
 }
 
@@ -194,6 +197,7 @@ impl Default for Link {
             wheel: AtomicU32::new(0),
             seen: Seen::new(),
             panic: AtomicBool::new(false),
+            fine: AtomicBool::new(true),
             worker: OnceLock::new(),
         }
     }

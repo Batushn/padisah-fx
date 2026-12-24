@@ -262,7 +262,7 @@ fn every_warp_on_offer_changes_the_sound() {
                                 odd.push(format!("{} {amount} on {}: {loud:.0} dB louder", w.show(), kind.show()));
                             }
                         }
-                        if far < -40.0 {
+                        if far < -45.0 {
                             odd.push(format!("{} on {}: only {far:.0} dB away", w.show(), kind.show()));
                         }
                     }

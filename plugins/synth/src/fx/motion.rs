@@ -103,13 +103,23 @@ pub struct Chorus {
     line: [Line; 2],
     sweep: Sweep,
     tone: [OnePole; 2],
+    /// Below this the voices stay out: a bass that swims has no floor.
+    floor: [[OnePole; 2]; 2],
+    still: [[OnePole; 2]; 2],
     back: [f32; 2],
 }
 
 impl Chorus {
     pub fn new(rate: f32) -> Self {
-        Self { rate, line: std::array::from_fn(|_| Line::new((0.06 * rate) as usize)), sweep: Sweep::default(), tone: [OnePole::new(1000.0, rate); 2], back: [0.0; 2] }
+        Self { rate, line: std::array::from_fn(|_| Line::new((0.06 * rate) as usize)), sweep: Sweep::default(), tone: [OnePole::new(1000.0, rate); 2], floor: [[OnePole::new(100.0, rate); 2]; 2], still: [[OnePole::new(100.0, rate); 2]; 2], back: [0.0; 2] }
     }
+}
+
+/// What is above two gentle cuts in a row.
+#[inline(always)]
+fn above(p: &mut [OnePole; 2], x: f32) -> f32 {
+    let once = p[0].highpass(x);
+    p[1].highpass(once)
 }
 
 impl Unit for Chorus {
@@ -120,6 +130,9 @@ impl Unit for Chorus {
         let ms = self.rate * 0.001;
         let feed = v[chorus::FEED] / 100.0 * 0.95;
         let high = v[chorus::HIGH] > 0.5;
+        // whatever the mix, dry and wet give the lows back as they were
+        let mix = (v[super::spec::MIX] / 100.0).clamp(0.02, 1.0);
+        let floor = mix * mix / super::mix_gains(mix).0;
         for p in &mut self.tone {
             p.set(v[chorus::FREQ].min(self.rate * 0.45), self.rate);
         }
@@ -139,14 +152,16 @@ impl Unit for Chorus {
                 y *= 0.5;
                 self.back[c] = y;
                 let (lo, hi) = self.tone[c].process(y);
-                *o = if high { hi } else { lo } * 1.41;
+                let moving = above(&mut self.floor[c], if high { hi } else { lo } * 1.41);
+                let still = if high { 0.0 } else { (x[c] - above(&mut self.still[c], x[c])) * floor };
+                *o = moving + still;
             }
         }
     }
 
     fn reset(&mut self) {
         self.line.iter_mut().for_each(|l| l.clear());
-        self.tone.iter_mut().for_each(|p| p.reset());
+        self.tone.iter_mut().chain(self.floor.iter_mut().flatten()).chain(self.still.iter_mut().flatten()).for_each(|p| p.reset());
         self.back = [0.0; 2];
     }
 }
