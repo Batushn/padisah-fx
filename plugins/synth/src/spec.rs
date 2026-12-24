@@ -35,7 +35,11 @@ pub enum Show {
     Choice(&'static [&'static str]),
     Toggle,
     ArpRate,
+    /// A key, by name; the middle C is C4.
+    Key,
 }
+
+const KEYS: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 
 #[derive(Clone, Debug)]
 pub struct Spec {
@@ -132,6 +136,10 @@ impl Spec {
             Show::Choice(names) => names.get(v.round().max(0.0) as usize).copied().unwrap_or("?").into(),
             Show::Toggle => if v >= 0.5 { "On" } else { "Off" }.into(),
             Show::ArpRate => arp_division(v).1.into(),
+            Show::Key => {
+                let k = v.round().max(0.0) as i32;
+                format!("{}{}", KEYS[k as usize % 12], k / 12 - 1)
+            }
         }
     }
 
@@ -150,6 +158,12 @@ impl Spec {
         }
         if self.show == Show::ArpRate {
             return ARP_DIVISIONS.iter().find(|d| d.2 == t).map(|d| d.0);
+        }
+        if self.show == Show::Key {
+            if let Some((name, octave)) = t.find(|c: char| c.is_ascii_digit() || c == '-').map(|i| t.split_at(i)).filter(|(n, _)| !n.is_empty()) {
+                let k = KEYS.iter().position(|k| k.eq_ignore_ascii_case(name))?;
+                return Some((k as f32 + 12.0 * (octave.parse::<f32>().ok()? + 1.0)).clamp(self.min, self.max));
+            }
         }
         if matches!(self.show, Show::Level(..)) && t.starts_with("-inf") {
             return Some(0.0);
@@ -198,6 +212,13 @@ pub fn cutoff_hz(n: f32) -> f32 {
 #[inline]
 pub fn cutoff_ratio(n: f32) -> f32 {
     (n * (CUTOFF_MAX / CUTOFF_MIN).ln()).exp()
+}
+
+/// How far the knob of a filter that tracks the keys goes along: all the way
+/// down the filter closes at the note itself.
+#[inline]
+pub fn follow(note: f32) -> f32 {
+    note / (12.0 * (CUTOFF_MAX / CUTOFF_MIN).log2())
 }
 
 #[inline]
@@ -282,7 +303,9 @@ pub mod o {
     /// The band's edges: soft ones, and after the warps.
     pub const BAND_SOFT: usize = 55;
     pub const BAND_LATE: usize = 56;
-    pub const LEN: usize = 57;
+    /// Added to the frequency, the same for every key.
+    pub const HZ: usize = 57;
+    pub const LEN: usize = 58;
 }
 
 /// Noise oscillator.
@@ -363,7 +386,10 @@ pub mod r {
     pub const BALANCE: usize = 1;
     pub const BUS1: usize = 2;
     pub const BUS2: usize = 3;
-    pub const LEN: usize = 4;
+    /// Whether envelope 1 shapes what goes out here. A sampled instrument
+    /// that comes with an envelope of its own can do without.
+    pub const ENV: usize = 4;
+    pub const LEN: usize = 5;
 }
 
 /// Everything global.
@@ -425,7 +451,18 @@ pub mod x {
     pub const PURE: usize = 2;
     pub const ALIVE: usize = 3;
     pub const POLISH: usize = 4;
-    pub const LEN: usize = 5;
+    /// Moves every pitch, smoothly; what the matrix bends the synth with.
+    pub const PITCH: usize = 5;
+    pub const LEN: usize = 6;
+}
+
+/// Which keys and velocities the oscillators, the noise and the sub answer.
+pub mod z {
+    pub const KEY_LO: usize = 0;
+    pub const KEY_HI: usize = 1;
+    pub const VEL_LO: usize = 2;
+    pub const VEL_HI: usize = 3;
+    pub const LEN: usize = 4;
 }
 
 pub const OSCS: usize = 3;
@@ -434,6 +471,7 @@ pub const ENVS: usize = 4;
 pub const LFOS: usize = 10;
 pub const MACROS: usize = 8;
 pub const SOURCES: usize = 7;
+pub const ZONES: usize = 5;
 pub const SLOTS: usize = 64;
 
 pub const GLOBAL: usize = 0;
@@ -447,8 +485,9 @@ pub const MACRO: usize = LFO + LFOS * l::LEN;
 pub const ROUTE: usize = MACRO + MACROS;
 pub const ARP: usize = ROUTE + SOURCES * r::LEN;
 pub const EXTRA: usize = ARP + a::LEN;
+pub const ZONE: usize = EXTRA + x::LEN;
 /// The matrix amounts, so one modulation can scale another.
-pub const AMOUNT: usize = EXTRA + x::LEN;
+pub const AMOUNT: usize = ZONE + ZONES * z::LEN;
 pub const COUNT: usize = AMOUNT + SLOTS;
 
 pub const fn osc(i: usize, field: usize) -> usize {
@@ -465,6 +504,9 @@ pub const fn lfo(i: usize, field: usize) -> usize {
 }
 pub const fn route(i: usize, field: usize) -> usize {
     ROUTE + i * r::LEN + field
+}
+pub const fn zone(i: usize, field: usize) -> usize {
+    ZONE + i * z::LEN + field
 }
 
 /// Whether the corners of the morph pad hold this parameter. What decides
@@ -506,7 +548,7 @@ impl Build {
     #[allow(clippy::too_many_arguments)]
     fn add(&mut self, id: &str, name: &str, min: f32, max: f32, default: f32, law: Law, show: Show) {
         let sep = if self.name.is_empty() { "" } else { " " };
-        let step = matches!(show, Show::Choice(_) | Show::Toggle);
+        let step = matches!(show, Show::Choice(_) | Show::Toggle | Show::Key);
         self.list.push(Spec {
             id: format!("{}{id}", self.id),
             name: format!("{}{sep}{name}", self.name),
@@ -620,7 +662,7 @@ fn build() -> Vec<Spec> {
         b.lin("scan", "Scan rate", -200.0, 200.0, 100.0, pct);
         b.lin("scan_pos", "Scan position", 0.0, 100.0, 0.0, Show::Num(1, "%"));
         b.switch("scan_key", "Scan key tracking", false);
-        b.add("density", "Density", 0.0, 800.0, 20.0, Law::Pow(4.0), Show::Num(1, " Hz"));
+        b.add("density", "Density", 0.0, 1000.0, 20.0, Law::Pow(4.0), Show::Num(1, " Hz"));
         b.add("grain", "Grain length", 0.0, 10.0, 0.124, Law::Pow(4.0), Show::Time);
         b.pick("window", "Grain window", GrainWindow::NAMES, 0);
         b.lin("window_amt", "Window shape", 0.0, 100.0, 50.0, pct);
@@ -638,6 +680,7 @@ fn build() -> Vec<Spec> {
         b.lin("uni_start", "Unison random start", 0.0, 100.0, 0.0, pct);
         b.switch("band_soft", "Soft cuts", false);
         b.switch("band_late", "Cuts after warps", false);
+        b.lin("hz", "Shift", -1000.0, 1000.0, 0.0, Show::Num(1, " Hz"));
     }
 
     b.group("noise_", "Noise");
@@ -721,6 +764,7 @@ fn build() -> Vec<Spec> {
         b.lin("balance", "Filter balance", 0.0, 100.0, 0.0, pct);
         b.lin("send1", "Bus 1 send", 0.0, 100.0, 0.0, pct);
         b.lin("send2", "Bus 2 send", 0.0, 100.0, 0.0, pct);
+        b.switch("via_env", "Through Env 1", true);
     }
 
     b.group("arp_", "Arp");
@@ -748,6 +792,17 @@ fn build() -> Vec<Spec> {
     b.lin("pure", "Pure chords", 0.0, 100.0, 0.0, pct);
     b.lin("alive", "Alive", 0.0, 100.0, 0.0, pct);
     b.lin("polish", "Polish", 0.0, 100.0, 0.0, pct);
+    b.lin("pitch", "Pitch", -64.0, 64.0, 0.0, Show::Num(2, " st"));
+
+    for (i, (id, name)) in [("a", "A"), ("b", "B"), ("c", "C"), ("noise", "Noise"), ("sub", "Sub")].iter().enumerate() {
+        b.group(format!("{id}_"), *name);
+        b.here(zone(i, 0));
+        b.add("key_lo", "Lowest key", 0.0, 127.0, 0.0, Law::Lin, Show::Key);
+        b.add("key_hi", "Highest key", 0.0, 127.0, 127.0, Law::Lin, Show::Key);
+        b.whole("vel_lo", "Softest", 0.0, 127.0, 0.0, "");
+        b.whole("vel_hi", "Hardest", 0.0, 127.0, 127.0, "");
+    }
+    b.group("", "");
 
     b.here(AMOUNT);
     for i in 0..SLOTS {
@@ -797,7 +852,7 @@ mod tests {
             (g::ONE_PER_NOTE, "one_per_note"),
             (osc(1, o::RANGE), "b_range"),
             (osc(2, o::UNI_START), "c_uni_start"),
-            (osc(1, o::BAND_LATE), "b_band_late"),
+            (osc(1, o::HZ), "b_hz"),
             (osc(0, o::VAR2), "a_var2"),
             (osc(0, o::DENSITY), "a_density"),
             (NOISE + n::TRACK, "noise_track"),
@@ -807,7 +862,8 @@ mod tests {
             (lfo(9, l::MONO), "lfo10_mono"),
             (route(5, r::BUS2), "f1_send2"),
             (ARP + a::VELO_TO, "arp_velo_to"),
-            (EXTRA + x::POLISH, "polish"),
+            (EXTRA + x::PITCH, "pitch"),
+            (zone(4, z::VEL_HI), "sub_vel_hi"),
             (AMOUNT + 63, "mod64"),
         ] {
             assert_eq!(specs()[i].id, id);

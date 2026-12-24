@@ -9,7 +9,7 @@ use super::MAX_BLOCK;
 use crate::names::*;
 use crate::patch::{bent, Src};
 use crate::program::{look, Fast, Program, Route, Target};
-use crate::spec::{self, e, f, g, l, n, o, r, s, x, ENVS, EXTRA, FILTERS, LFOS, MACRO, MACROS, NOISE, OSCS, SOURCES, SUB};
+use crate::spec::{self, e, f, g, l, n, o, r, s, x, z, ENVS, EXTRA, FILTERS, LFOS, MACRO, MACROS, NOISE, OSCS, SOURCES, SUB, ZONES};
 
 /// What each source of the matrix is worth right now.
 pub type Sources = [f32; Src::COUNT];
@@ -92,6 +92,8 @@ pub struct Voice {
     pure: f32,
     rng: u32,
     was_amp: f32,
+    /// The same without envelope 1's shape, and what is left of its release.
+    was_open: [f32; 2],
     /// How much of each source went where: the filters, then the four sums.
     gains: [[f32; 6]; SOURCES],
     /// Fading out quickly to make room; samples left.
@@ -255,6 +257,7 @@ impl Voice {
             pure: 0.0,
             rng: 1,
             was_amp: 0.0,
+            was_open: [0.0; 2],
             gains: [[0.0; 6]; SOURCES],
             kill: 0.0,
             first: true,
@@ -491,9 +494,7 @@ impl Voice {
         }
         for i in 0..LFOS {
             src[Src::lfo(i).0 as usize] = self.lfos[i].value;
-            if i < 9 {
-                src[40 + i] = self.lfos[i].y;
-            }
+            src[Src::lfo_y(i).0 as usize] = self.lfos[i].y;
         }
         let ch = sh.channel[(self.channel & 15) as usize];
         src[Src::VELOCITY.0 as usize] = look(&p.velocity, self.velocity);
@@ -566,7 +567,7 @@ impl Voice {
         // where the key is, in tune with the others
         let tuned = self.note + self.pure;
         let bend = if ch.bend >= 0.0 { ch.bend * v[g::BEND_UP] } else { ch.bend * v[g::BEND_DOWN] };
-        let shared = v[g::TRANSPOSE] + bend + self.tuning;
+        let shared = v[g::TRANSPOSE] + v[EXTRA + x::PITCH] + bend + self.tuning;
         let hz = |note: f32| v[g::TUNING] * 2f32.powf((note - 69.0) / 12.0);
 
         // which signals others listen to
@@ -579,7 +580,13 @@ impl Voice {
             CrossSource::Filter1 => 5,
             CrossSource::Filter2 => 6,
         };
-        let on: [bool; OSCS] = std::array::from_fn(|i| v[spec::osc(i, o::ON)] > 0.5);
+        // who answers this key at this velocity
+        let (key, hit) = (self.key as f32, (self.velocity * 127.0).round());
+        let answers: [bool; ZONES] = std::array::from_fn(|i| {
+            let b = &v[spec::zone(i, 0)..spec::zone(i, z::LEN)];
+            (b[z::KEY_LO]..=b[z::KEY_HI]).contains(&key) && (b[z::VEL_LO]..=b[z::VEL_HI]).contains(&hit)
+        });
+        let on: [bool; OSCS] = std::array::from_fn(|i| answers[i] && v[spec::osc(i, o::ON)] > 0.5);
         let mut deps = [[false; OSCS]; OSCS];
         for i in 0..OSCS {
             if !on[i] {
@@ -609,13 +616,13 @@ impl Voice {
             }
         }
 
-        let noise_on = v[NOISE + n::ON] > 0.5 && (v[NOISE + n::LEVEL] > 0.0 || wanted[3]);
+        let noise_on = answers[OSCS] && v[NOISE + n::ON] > 0.5 && (v[NOISE + n::LEVEL] > 0.0 || wanted[3]);
         if noise_on {
             self.noise.render(&v[NOISE..NOISE + n::LEN], p.noise.as_deref(), self.note + shared, sh.rate, len);
         } else if wanted[3] {
             self.noise.mono = [0.0; MAX_BLOCK];
         }
-        let sub_on = v[SUB + s::ON] > 0.5 && (v[SUB + s::LEVEL] > 0.0 || wanted[4]);
+        let sub_on = answers[OSCS + 1] && v[SUB + s::ON] > 0.5 && (v[SUB + s::LEVEL] > 0.0 || wanted[4]);
         if sub_on {
             let note = if v[SUB + s::TRACK] > 0.5 { tuned } else { 60.0 } + shared + 12.0 * v[SUB + s::OCT] + v[SUB + s::COARSE] + self.astray(3);
             self.sub.render(&v[SUB..SUB + s::LEN], &p.sub, hz(note), sh.rate, len);
@@ -648,7 +655,10 @@ impl Voice {
                 // the panel's spread: a little out of tune, a little to the side
                 let k = (self.luck[(i + 3) % 6] * 2.0 - 1.0, self.luck[(i + 1) % 6] * 2.0 - 1.0);
                 let add = shared + 12.0 * ov[o::OCT] + ov[o::SEMI] + ov[o::FINE] / 100.0 + ov[o::COARSE] + k.0 * v[g::R_DETUNE] / 100.0 * 0.25 + self.astray(i);
-                let note = if ov[o::TRACK] > 0.5 { tuned } else { 60.0 } + add;
+                let mut note = if ov[o::TRACK] > 0.5 { tuned } else { 60.0 } + add;
+                if ov[o::HZ] != 0.0 {
+                    note = 69.0 + 12.0 * ((hz(note) + ov[o::HZ]).abs().max(0.01) / v[g::TUNING]).log2();
+                }
                 let pitch = self.push(p, |f| if let Fast::Pitch(k, range) = f { (k == i).then_some(range) } else { None }, len);
                 let tick = OscTick { level: level.as_ref(), pitch: pitch.as_ref(), v: ov, hz: hz(note), note, velocity: self.velocity, pan: ov[o::PAN] / 50.0 + k.1 * v[g::R_PAN] / 100.0 + self.pan, rate: sh.rate, n: len };
                 self.oscs[i].render(&tick, &p.oscs[i], &x);
@@ -656,16 +666,30 @@ impl Voice {
         }
 
         // the voice's loudness across the tick
-        let target = self.amp.value * v[g::AMP] * self.gain;
+        let loud = v[g::AMP] * self.gain;
+        let target = self.amp.value * loud;
+        let open = [loud, self.amp.hold()];
+        if first {
+            self.was_open = open;
+        }
         let mut env = [0.0f32; MAX_BLOCK];
-        for (i, e) in env[..len].iter_mut().enumerate() {
-            *e = self.was_amp + (target - self.was_amp) * (i + 1) as f32 / len as f32;
+        // for what doesn't go through envelope 1
+        let mut free = [[0.0f32; MAX_BLOCK]; 2];
+        for i in 0..len {
+            let t = (i + 1) as f32 / len as f32;
+            env[i] = self.was_amp + (target - self.was_amp) * t;
+            for k in 0..2 {
+                free[k][i] = self.was_open[k] + (open[k] - self.was_open[k]) * t;
+            }
         }
         self.was_amp = target;
+        self.was_open = open;
         if self.kill > 0.0 {
             let whole = sh.rate * 0.004;
-            for e in env[..len].iter_mut() {
-                *e *= (self.kill / whole).max(0.0);
+            for (e, f) in env[..len].iter_mut().zip(&mut free[0]) {
+                let k = (self.kill / whole).max(0.0);
+                *e *= k;
+                *f *= k;
                 self.kill -= 1.0;
             }
             if self.kill <= 0.0 {
@@ -679,6 +703,12 @@ impl Voice {
         let mut into = [[[0.0f32; MAX_BLOCK]; 2]; FILTERS];
         let route = |i: usize, field: usize| v[spec::route(i, field)];
         let ramp = 1.0 / len as f32;
+        // what keeps sounding by an envelope of its own when it isn't tied to
+        // envelope 1; everything else lets go with it
+        let own: [bool; OSCS] = std::array::from_fn(|i| OscKind::at(v[spec::osc(i, o::KIND)]) == OscKind::Multisample);
+        let tied: [bool; SOURCES] = std::array::from_fn(|i| route(i, r::ENV) > 0.5);
+        let mut gate = free[0];
+        gate.iter_mut().zip(&free[1]).for_each(|(g, k)| *g *= k);
         let mut gains = std::mem::take(&mut self.gains);
         let mut send = |mix: &mut Mix, into: &mut [[[f32; MAX_BLOCK]; 2]; FILTERS], i: usize, x: [&[f32; MAX_BLOCK]; 2]| {
             // the filters, then main, direct and the buses
@@ -710,13 +740,28 @@ impl Voice {
                     continue;
                 }
                 let by = (b - a) * ramp;
+                let owned = i >= OSCS + 2 || i < OSCS && own[i];
+                let env = if tied[i] {
+                    &env
+                } else if owned {
+                    &free[0]
+                } else {
+                    &gate
+                };
                 for c in 0..2 {
                     if to < FILTERS {
-                        for (j, (m, x)) in into[to][c][..len].iter_mut().zip(x[c]).enumerate() {
-                            *m += x * (a + by * (j + 1) as f32);
+                        if tied[OSCS + 2 + to] || owned {
+                            for (j, (m, x)) in into[to][c][..len].iter_mut().zip(x[c]).enumerate() {
+                                *m += x * (a + by * (j + 1) as f32);
+                            }
+                        } else {
+                            // no envelope waits behind the filter
+                            for (j, ((m, x), k)) in into[to][c][..len].iter_mut().zip(x[c]).zip(&free[1]).enumerate() {
+                                *m += x * k * (a + by * (j + 1) as f32);
+                            }
                         }
                     } else {
-                        for (j, ((m, x), e)) in mix[to - FILTERS][c][..len].iter_mut().zip(x[c]).zip(&env).enumerate() {
+                        for (j, ((m, x), e)) in mix[to - FILTERS][c][..len].iter_mut().zip(x[c]).zip(env).enumerate() {
                             *m += x * e * (a + by * (j + 1) as f32);
                         }
                     }
@@ -746,7 +791,7 @@ impl Voice {
             let mut cut = fv[f::CUTOFF] + (self.luck[4 - k] * 2.0 - 1.0) * v[g::R_CUTOFF] / 100.0 * 0.12;
             cut += v[EXTRA + x::ALIVE] / 100.0 * (0.012 * self.card[5] + 0.014 * self.drift[3 - k][0]);
             if fv[f::TRACK] > 0.5 {
-                cut += (self.note + shared - 60.0) / 136.7;
+                cut += spec::follow(self.note + shared);
             }
             let off = (50.0 - fv[f::PAN]) / 50.0 * 0.25;
             let set = FilterSet {
@@ -770,7 +815,8 @@ impl Voice {
         self.gains = gains;
         const _: () = assert!(OSCS + 2 + FILTERS == SOURCES);
         if self.amp.is_idle() && self.kill == 0.0 {
-            self.active = false;
+            let filters = (0..FILTERS).any(|k| filter_on[k] && !tied[OSCS + 2 + k]);
+            self.active = (0..OSCS).any(|i| own[i] && sounds[i] && (!tied[i] || filters) && self.oscs[i].rings());
         }
     }
 }

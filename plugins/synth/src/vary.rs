@@ -147,7 +147,7 @@ fn roll(p: &Patch, which: usize, dice: &Dice, rng: &mut Rng) -> Patch {
     }
 
     if dice.parts[3] {
-        for i in (0..LFOS).filter(|i| uses(p, Src::lfo(*i)) || uses(p, Src(40 + *i as u8)) && *i < 9) {
+        for i in (0..LFOS).filter(|i| uses(p, Src::lfo(*i)) || uses(p, Src::lfo_y(*i))) {
             nudge(&mut q, rng, lfo(i, l::RATE), 0.16, 0.8 * moving - 0.5 * soft);
             nudge(&mut q, rng, lfo(i, l::PHASE), 0.5, 0.0);
             if LfoKind::at(p.values[lfo(i, l::KIND)]) != LfoKind::Path {

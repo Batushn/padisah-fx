@@ -264,7 +264,7 @@ fn sources(now: Src, act: impl for<'x, 'y> Fn(&'y mut Kit<'x>, Src) + Clone + Se
             let act = act.clone();
             let group = match s.0 {
                 2..=5 => "Envelopes",
-                6..=15 | 40..=48 => "LFOs",
+                6..=15 | 39..=48 => "LFOs",
                 25..=32 => "Macros",
                 0 => "Shared",
                 1 | 33..=36 | 18 | 19 => "Playing",

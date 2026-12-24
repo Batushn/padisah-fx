@@ -186,6 +186,7 @@ fn impulse(rate: f32, m: &Module) -> [Vec<f32>; 2] {
     let size = (v[conv::SIZE] / 100.0).clamp(0.1, 10.0);
     let max = (6.0 * rate) as usize;
     let found = if m.impulse.is_empty() { None } else { library::sample(&m.impulse).filter(|f| f.missing.is_none()) };
+    let stands_in = found.is_none() && !m.impulse.is_empty();
     let mut ir = match found {
         Some(f) => {
             let step = f.item.rate as f64 / rate as f64 / size as f64;
@@ -244,7 +245,8 @@ fn impulse(rate: f32, m: &Module) -> [Vec<f32>; 2] {
     }
     // a steady level whatever the file: the energy of the louder channel
     let e = ir.iter().map(|c| c.iter().map(|x| x * x).sum::<f32>()).fold(1e-9f32, f32::max).sqrt();
-    let g = 0.7 / e * db_to_gain(v[conv::GAIN]);
+    // a trim made for a file that isn't here says nothing about the hall
+    let g = 0.7 / e * if stands_in { 1.0 } else { db_to_gain(v[conv::GAIN]) };
     let wait = (v[conv::PRE] * rate) as usize;
     ir.map(|c| {
         let mut out = vec![0.0; wait.min(max)];

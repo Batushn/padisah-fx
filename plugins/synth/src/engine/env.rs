@@ -62,6 +62,15 @@ impl Env {
         self.stage == Stage::Idle
     }
 
+    /// How much of the release is left, whatever the level it began at.
+    pub fn hold(&self) -> f32 {
+        match self.stage {
+            Stage::Idle => 0.0,
+            Stage::Release => (self.value / self.from.max(1e-6)).clamp(0.0, 1.0),
+            _ => 1.0,
+        }
+    }
+
     pub fn is_releasing(&self) -> bool {
         self.stage == Stage::Release
     }

@@ -321,6 +321,10 @@ impl Src {
     pub const fn lfo(i: usize) -> Src {
         Src(6 + i as u8)
     }
+    /// The height of an LFO that follows a path.
+    pub const fn lfo_y(i: usize) -> Src {
+        Src(39 + i as u8)
+    }
     /// The source `n` places after this one.
     pub const fn next(self, n: usize) -> Src {
         Src(self.0 + n as u8)
@@ -351,7 +355,7 @@ impl Src {
             36 => "MPE Z".into(),
             37 => "Release velocity".into(),
             38 => "Fixed".into(),
-            i @ 40..=48 => format!("LFO {} Y", i - 39),
+            i @ 39..=48 => format!("LFO {} Y", i - 38),
             49 => "Osc A".into(),
             50 => "Osc B".into(),
             51 => "Osc C".into(),
@@ -373,7 +377,7 @@ impl Src {
         v.extend((0..4).map(Src::env));
         v.extend((0..10).map(Src::lfo));
         v.extend((0..8).map(Src::makro));
-        v.extend([1, 33, 16, 17, 18, 19, 21, 22, 23, 24, 34, 35, 36, 37, 38, 20, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 40].map(Src));
+        v.extend([1, 33, 16, 17, 18, 19, 21, 22, 23, 24, 34, 35, 36, 37, 38, 20, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 39].map(Src));
         v
     }
 }
@@ -558,6 +562,8 @@ pub struct Patch {
     pub arp_beats: f32,
     /// The morph pad: top left, top right, bottom left, bottom right.
     pub corners: [Option<Corner>; 4],
+    /// Where the mod wheel stands when the sound is loaded, 0..1.
+    pub wheel: f32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -615,6 +621,7 @@ impl Default for Patch {
             arp_notes: Vec::new(),
             arp_beats: 4.0,
             corners: Default::default(),
+            wheel: 0.0,
         }
     }
 }
@@ -807,6 +814,8 @@ struct File {
     arp_beats: Option<f32>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     corners: BTreeMap<usize, CornerFile>,
+    #[serde(skip_serializing_if = "is_zero")]
+    wheel: f32,
 }
 
 /// Only what differs from the knobs of the patch.
@@ -965,6 +974,7 @@ impl From<Patch> for File {
             velocity: p.velocity,
             keys: p.keys,
             arp_notes: p.arp_notes,
+            wheel: p.wheel,
         }
     }
 }
@@ -972,6 +982,7 @@ impl From<Patch> for File {
 impl From<File> for Patch {
     fn from(f: File) -> Self {
         let mut p = Patch { name: f.name, author: f.author, about: f.about, tags: f.tags, noise: f.noise, velocity: f.velocity, keys: f.keys, arp_notes: f.arp_notes, ..Patch::default() };
+        p.wheel = if f.wheel.is_finite() { f.wheel.clamp(0.0, 1.0) } else { 0.0 };
         p.arp_beats = f.arp_beats.unwrap_or(4.0).clamp(0.25, 64.0);
         for (id, v) in f.values {
             if let Some(i) = spec::find(&id) {

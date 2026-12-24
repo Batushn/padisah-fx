@@ -129,6 +129,8 @@ pub struct View {
     pub cards: HashMap<u32, f32>,
     /// The effect to scroll to.
     pub show_fx: Option<u32>,
+    /// The routing panel shows who plays instead of where it goes.
+    pub keys: bool,
     /// The effect being moved to another place in its rack.
     pub moving: Option<u32>,
     pub browser: browse::Browser,
@@ -788,6 +790,7 @@ impl Kit<'_> {
         // only knobs differ: the notes that sound go on
         let mut same = (*self.patch).clone();
         same.values.clone_from(&new.values);
+        same.wheel = new.wheel;
         if same != *new {
             self.p.link.load(new.clone());
         }
@@ -808,6 +811,7 @@ impl Kit<'_> {
         self.s.undo.push(was);
         self.s.redo.clear();
         self.become_patch(&new);
+        self.p.link.set_wheel(new.wheel);
         // a new preset cuts what still sounds even if only knobs differ
         self.p.link.panic.store(true, Relaxed);
         self.s.snap = Some(Arc::new(new));

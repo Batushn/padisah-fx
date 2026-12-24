@@ -125,13 +125,13 @@ fx: compressor, multi On, thresh 45%, ratio 55%, gain 4 dB, mix 45
 = Round Pluck: A soft finger on a thick string.
 a: wave Soft Saw, pos 120, oct -1, level -5 dB
 b: wave Basic Shapes, pos 85, oct -1, fine 5, level -9 dB, to Filter
-f1: kind MG Low 18, cutoff 180 Hz, reso 14, drive 15, track On
-all: volume -14.2 dB, poly 4, amp 60%
+f1: kind MG Low 18, cutoff 8.2 Hz, reso 17, drive 15, track On
+all: volume -10.3 dB, poly 4, amp 60%
 env1: attack 1 ms, decay 1.1 s, sustain -inf dB, release 120 ms
 env2: attack 0 ms, decay 260 ms, sustain -inf dB, release 90 ms
 mod: Env 2 > f1_cutoff 30
 mod: Velocity > f1_cutoff 14, amp 20
-macro: Finger 30 > f1_cutoff 30, f1_reso 20
+macro: Finger 14 > f1_cutoff 30, f1_reso 20
 macro: Ring 30 > env1_decay 20, env2_decay 25
 macro: Room 15 > p_reverb.mix 50
 fx: chorus, rate 0.35, depth 8, mix 22
@@ -158,7 +158,7 @@ fx: p_reverb Vocal Plate, decay 2.6 s, mix 18%
 = Soft Solo: A hollow voice that slides from note to note.
 a: wave Hollow, pos 90, level -5 dB
 b: wave Basic Shapes, pos 60, fine 6, level -14 dB, to Filter
-f1: kind MG Low 12, cutoff 1.6 kHz, reso 8, track On
+f1: kind MG Low 12, cutoff 50 Hz, reso 8, track On
 lfo1: rate 5.2 Hz, shape Sine, delay 350 ms, rise 700 ms
 all: volume -9.4 dB, mono, legato, glide 85 ms, amp 80%
 env1: attack 25 ms, decay 1.5 s, sustain -3 dB, release 260 ms
@@ -227,7 +227,7 @@ fx: p_reverb Big Hall, lowcut 280, mix 16%
 a: wave Default Shapes, pos 32, oct 1, level -5 dB, to Main
 b: wave Harmonics, pos 16, oct 1, level -20 dB, to Main
 noise: sample Breath, track On, level -28 dB, to Filter
-f1: kind Band 12, cutoff 2.4 kHz, reso 45, track On
+f1: kind Band 12, cutoff 75 Hz, reso 45, track On
 lfo1: rate 4.8 Hz, shape Sine, delay 250 ms, rise 600 ms
 all: volume -12.6 dB, mono, legato, glide 110 ms
 env1: attack 40 ms, sustain 0 dB, release 320 ms
@@ -476,7 +476,7 @@ fx: p_reverb Big Hall, decay 2.2 s, size 50%, mix 9%
 = Clav Bite: Short, nasal and made for sixteenths.
 a: wave Pulse Width, pos 190, rand 0, level -4 dB
 b: wave Pulse Width, pos 225, oct 1, rand 0, level -13 dB, to Filter
-f1: kind Band 12, cutoff 900 Hz, reso 25, track On, drive 20, mix 80
+f1: kind Band 12, cutoff 28.1 Hz, reso 25, track On, drive 20, mix 80
 all: volume -3.8 dB, poly 8, amp 50%
 env1: attack 0.5 ms, decay 900 ms, sustain -inf dB, release 35 ms
 env2: attack 0 ms, decay 170 ms, sustain -inf dB, release 40 ms
@@ -557,7 +557,7 @@ fx: p_reverb Ambient Cloud, decay 5 s, mix 26%
 
 = Muted Wire: A plucked string made of noise and a tuned comb.
 noise: kind White, level -8 dB, oneshot On, to Filter
-f1: kind Comb low +, cutoff 262 Hz, reso 94, track On, var 60
+f1: kind Comb low +, cutoff 8.18 Hz, reso 94, track On, var 60
 a: wave Pluck, pos 120, level -14 dB, rand 0
 all: volume -22.5 dB, poly 8, amp 55%
 env1: attack 0.5 ms, decay 2.4 s, sustain -inf dB, release 350 ms
@@ -951,7 +951,7 @@ fx: p_reverb Big Hall, mix 10%
 = Tired Polysynth: Eight voices that were tuned some time ago, and like it that way.
 a: wave Default Shapes, pos 0, level -9 dB, unison 1
 b: wave Default Shapes, pos 128, fine 5, level -12 dB, to Filter
-f1: kind MG Ladder, cutoff 640 Hz, reso 12, drive 25, track
+f1: kind MG Ladder, cutoff 20 Hz, reso 12, drive 25, track
 env1: attack 25 ms, decay 1.4 s, sustain -4 dB, release 480 ms
 env2: attack 60 ms, decay 900 ms, sustain -8 dB, release 500 ms
 all: volume -15.8 dB, poly 8, amp 70%, alive 85, polish 40, rand_pan 25

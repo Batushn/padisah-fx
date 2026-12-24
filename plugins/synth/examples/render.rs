@@ -49,6 +49,7 @@ fn main() {
     for (i, v) in patch.values.iter().enumerate() {
         s.jump(i, *v);
     }
+    s.wheel(patch.wheel);
     let len = (seconds * rate) as usize;
     let (mut l, mut r) = (vec![0.0f32; len], vec![0.0f32; len]);
     s.set_transport(Transport { tempo, beat: Some(0.0), playing: true });

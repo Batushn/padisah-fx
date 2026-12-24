@@ -13,6 +13,7 @@ fn play(f: &presets::Factory) -> (Vec<f32>, f32) {
     for (i, v) in patch.values.iter().enumerate() {
         s.jump(i, *v);
     }
+    s.wheel(patch.wheel);
     // a line for the ones that play one note, two chords for the rest
     let line: &[(f32, f32, &[u8])] = if f.name == "Riser" {
         &[(0.0, 5.0, &[53])]

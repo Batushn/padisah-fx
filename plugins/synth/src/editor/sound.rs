@@ -321,7 +321,7 @@ impl Kit<'_> {
 
     /// Everything the panel has no room for.
     fn more_osc(&mut self, i: usize, kind: OscKind) {
-        let mut list = vec![o::MODE, o::STACK, o::RANGE, o::COARSE, o::TRACK, o::VAR1, o::VAR2, o::SPREAD1, o::SPREAD2, o::UNI_START];
+        let mut list = vec![o::MODE, o::STACK, o::RANGE, o::COARSE, o::HZ, o::TRACK, o::VAR1, o::VAR2, o::SPREAD1, o::SPREAD2, o::UNI_START];
         match kind {
             OscKind::Wavetable => list.extend([o::SPAN, o::SMOOTH]),
             OscKind::Sample => list.extend([o::START, o::END, o::REVERSE, o::LOOP, o::LOOP_START, o::LOOP_END, o::LOOP_FADE, o::RAND, o::SPAN]),

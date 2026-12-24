@@ -803,6 +803,11 @@ impl Osc {
         self.at = (self.pos[0][0] / n.max(1.0) as f64) as f32;
     }
 
+    /// Whether a sampled instrument still sounds, by its own envelopes.
+    pub fn rings(&self) -> bool {
+        (0..4).any(|l| self.regions[l].is_some() && !self.region_env[l].is_idle() && self.ended[l][..self.spread.count.max(1)].iter().any(|e| !e))
+    }
+
     fn multisampled(&mut self, t: &OscTick, src: &OscSource, x: &Cross, now: &Glide) {
         let Some(set) = &src.set else { return };
         for l in 0..4 {
@@ -884,7 +889,8 @@ impl Osc {
         let (start, end) = (v[o::START] / 100.0, (v[o::END] / 100.0).max(v[o::START] / 100.0 + 0.001));
         let secs = n / s.rate;
         let len = v[o::GRAIN].clamp(0.002, 10.0);
-        let every = t.rate / v[o::DENSITY].clamp(0.05, 800.0);
+        // no closer together than there is room for
+        let every = (t.rate / v[o::DENSITY].clamp(0.05, 1000.0)).max(len * t.rate / GRAINS as f32);
         let key = if v[o::SCAN_KEY] > 0.5 { 2f32.powf((t.note - 60.0) / 12.0) } else { 1.0 };
         let speed = v[o::SCAN] / 100.0 * key / secs.max(0.001) / t.rate;
         let looping = LoopMode::at(v[o::LOOP]) != LoopMode::Off;
@@ -1438,7 +1444,8 @@ fn shape_wave(w: Warp, a: f32, b: f32, var: f32, y: &mut [f32], st: &mut WarpSta
     match w {
         Warp::LowPass | Warp::HighPass => {
             let low = w == Warp::LowPass;
-            let hz = |v: f32| 20.0 * 1000f32.powf(if low { 1.0 - v } else { v });
+            // the amount is the cutoff, so a low-pass is open at the top
+            let hz = |v: f32| 20.0 * 1000f32.powf(v);
             let g = |v: f32| (std::f32::consts::PI * (hz(v) / rate).min(0.45)).tan();
             let (g0, g1) = (g(a), g(b));
             let k = 1.42 * (1.0 - var).powf(1.5) + 0.06;

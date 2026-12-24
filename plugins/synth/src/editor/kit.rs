@@ -488,6 +488,11 @@ impl<'a> Kit<'a> {
                 self.set_kind((i - spec::OSC) / spec::o::LEN, now);
                 return;
             }
+            // a low-pass begins open, everything else at rest
+            if names == Warp::NAMES && Warp::at(v) == Warp::LowPass && Warp::at(self.value(d)) != Warp::LowPass {
+                let k = (i - spec::OSC) % spec::o::LEN;
+                self.put_param(i - k + if k == spec::o::WARP1 { spec::o::AMT1 } else { spec::o::AMT2 }, 1.0);
+            }
         }
         self.put(d, v);
     }

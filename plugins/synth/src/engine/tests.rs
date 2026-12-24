@@ -331,6 +331,83 @@ fn the_arp_plays_by_itself() {
     assert!(!s.is_sounding());
 }
 
+/// An LFO that opens the odds of an arpeggiator that would never play.
+#[test]
+fn the_matrix_reaches_the_arp() {
+    let mut p = Patch::default();
+    p.set("arp_on", 1.0).set("arp_chance", 0.0);
+    let quiet = {
+        let mut s = synth(&p);
+        s.note_on(60, 0, -1, 0.8);
+        rms(&run(&mut s, 2.0))
+    };
+    p.modulate(Src::lfo(0), Dest::Param(spec::find("arp_chance").unwrap()), 100.0);
+    let mut s = synth(&p);
+    s.note_on(60, 0, -1, 0.8);
+    let loud = rms(&run(&mut s, 2.0));
+    assert!(quiet < -100.0 && loud > -40.0, "{quiet} {loud}");
+}
+
+#[test]
+fn a_tracking_filter_opens_at_the_note() {
+    // a narrow band whose knob is all the way down hears the fundamental
+    let mut p = Patch::default();
+    p.set("f1_on", 1.0).set("f1_kind", crate::names::FilterKind::read("L24").unwrap().index() as f32).set("f1_cutoff", 0.0).set("f1_track", 1.0);
+    let level = |p: &Patch, k: u8| {
+        let mut s = synth(p);
+        s.note_on(k, 0, -1, 0.8);
+        rms(&run(&mut s, 0.4)[9600..])
+    };
+    let (a, b) = (level(&p, 36), level(&p, 84));
+    assert!((a - b).abs() < 2.0 && a > -40.0, "{a} {b}");
+    p.set("f1_track", 0.0);
+    assert!(level(&p, 84) < a - 30.0);
+}
+
+#[test]
+fn zones_choose_who_plays() {
+    let mut p = Patch::default();
+    p.set("a_key_lo", 48.0).set("a_key_hi", 59.0).set("a_vel_lo", 40.0);
+    let level = |k: u8, v: f32| {
+        let mut s = synth(&p);
+        s.note_on(k, 0, -1, v);
+        rms(&run(&mut s, 0.2))
+    };
+    assert!([(47, 0.8), (60, 0.8), (50, 0.2)].iter().all(|(k, v)| level(*k, *v) < -100.0));
+    assert!([(48, 0.8), (59, 0.8), (50, 0.5)].iter().all(|(k, v)| level(*k, *v) > -40.0));
+}
+
+#[test]
+fn a_shift_in_hertz_is_the_same_for_every_key() {
+    let mut p = Patch::default();
+    p.set("a_hz", 100.0);
+    for (k, f) in [(57u8, 320.0), (69, 540.0)] {
+        let mut s = synth(&p);
+        s.note_on(k, 0, -1, 0.8);
+        let x = hz(&run(&mut s, 0.5)[4800..]);
+        assert!((x - f).abs() < 1.0, "{x} instead of {f}");
+    }
+}
+
+#[test]
+fn a_strip_without_envelope_1_ignores_its_shape() {
+    let mut p = Patch::default();
+    p.values[env(0, e::SUSTAIN)] = 0.0;
+    p.values[env(0, e::DECAY)] = 0.05;
+    let late = |p: &Patch| {
+        let mut s = synth(p);
+        s.note_on(60, 0, -1, 0.8);
+        let held = rms(&run(&mut s, 0.6)[24000..]);
+        s.note_off(60, 0, -1, 0.0);
+        run(&mut s, 0.5);
+        assert!(!s.is_sounding());
+        held
+    };
+    assert!(late(&p) < -90.0);
+    p.set("a_via_env", 0.0);
+    assert!(late(&p) > -30.0);
+}
+
 #[test]
 fn free_patches_never_blow_up() {
     // knobs at random: whatever comes out must be a number
@@ -617,7 +694,7 @@ fn a_path_leads_the_pad() {
     let mut p = Patch::default();
     p.lfos[8].path = vec![[0.2, 0.7], [0.8, 0.7], [0.2, 0.7]];
     p.set("lfo9_kind", crate::names::LfoKind::Path.index() as f32).set("lfo9_mode", 0.0).set("lfo9_mono", 1.0);
-    for (src, d) in [(Src::lfo(8), x::MORPH_X), (Src(48), x::MORPH_Y)] {
+    for (src, d) in [(Src::lfo(8), x::MORPH_X), (Src::lfo_y(8), x::MORPH_Y)] {
         let s = p.modulate(src, Dest::Param(EXTRA + d), 100.0).unwrap();
         p.slots[s].bipolar = true;
     }

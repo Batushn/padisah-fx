@@ -54,6 +54,7 @@ impl SynthParams {
     /// The patch with the knobs where they are now.
     pub fn patch(&self) -> Patch {
         let mut p = self.link.patch();
+        p.wheel = self.link.wheel();
         for (i, (v, s)) in p.values.iter_mut().zip(spec::specs()).enumerate() {
             // only what moved, so the rest keeps its exact numbers
             if (s.norm(*v) - self.list[i].value()).abs() > 1e-6 {
@@ -86,8 +87,10 @@ pub fn section(i: usize) -> &'static str {
         "Routing"
     } else if i < spec::EXTRA {
         "Arp"
-    } else if i < spec::AMOUNT {
+    } else if i < spec::ZONE {
         "Morph"
+    } else if i < spec::AMOUNT {
+        "Keys"
     } else {
         "Matrix"
     }
@@ -122,6 +125,7 @@ unsafe impl Params for SynthParams {
             self.link.fine.store(f, Relaxed);
         }
         if let Some(Ok(p)) = saved.get("patch").map(|p| Patch::from_json(p)) {
+            self.link.set_wheel(p.wheel);
             self.link.restore(p);
         }
     }

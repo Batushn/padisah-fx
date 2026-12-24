@@ -217,7 +217,7 @@ impl Reader {
 
 fn source(name: &str) -> Option<Src> {
     if name == "LFO 1 Y" {
-        return Some(Src(40));
+        return Some(Src::lfo_y(0));
     }
     Src::menu().into_iter().find(|s| s.name() == name)
 }

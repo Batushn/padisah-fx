@@ -275,6 +275,8 @@ impl Synth {
         self.aim[i] = spec::specs()[i].norm(value);
         self.norm[i] = self.aim[i];
         self.base[i] = value;
+        // the arp reads these before the matrix has run
+        self.global_values[i] = value;
         self.moving.retain(|m| *m as usize != i);
     }
 
@@ -594,7 +596,8 @@ impl Synth {
             };
             if arp_on {
                 let clock = Clock { beat: self.beat, playing: self.transport.playing, step: beats };
-                let v = &self.base[ARP..ARP + spec::a::LEN];
+                // as the matrix left it, so a line can move the rate or the odds
+                let v = &self.global_values[ARP..ARP + spec::a::LEN];
                 self.arp.tick(v, self.base[g::SWING], &self.program.arp_notes, self.program.arp_beats, &clock, &mut push);
             } else {
                 self.arp.clear(&mut push);
@@ -653,6 +656,11 @@ impl Synth {
         let mut src = self.global_sources;
         for k in (25..=32).chain([1, 18, 38, 55]) {
             src[k] = self.shared[k];
+        }
+        if !any {
+            for (k, l) in self.mono_lfos.iter().enumerate() {
+                src[Src::lfo(k).0 as usize] = l.value;
+            }
         }
         self.fx_moves.fill(0.0);
         modulate(&self.program, &self.base, &self.norm, &mut src, &mut self.global_slews, dt, false, &mut self.global_values, Some(&mut self.fx_moves));

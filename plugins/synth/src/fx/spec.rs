@@ -459,7 +459,7 @@ fn build(kind: FxKind) -> Vec<FxParam> {
             b.add("pre", "Pre-delay", "kParamPredelay", 0.0, 2.5, 0.0, Law::Pow(3.0), Show::Time);
             b.add("decay", "Decay", "kParamDecay", 0.0, 40.0, 40.0, Law::Pow(4.0), Show::Time);
             b.pct("damp", "Damp", "kParamDamping", 0.0);
-            b.add("gain", "IR gain", "kParamIpTrim", -36.0, 12.0, 0.0, Law::Lin, Show::Num(1, " dB"));
+            b.add("gain", "IR gain", "kParamIpTrim", -36.0, 24.0, 0.0, Law::Lin, Show::Num(1, " dB"));
         }
         FxKind::Utility => {
             b.hz("hpf", "High-pass", "kParamHPF", 0.0, 400.0, 0.0);

@@ -44,10 +44,10 @@ impl Kit<'_> {
 
     /// The LFO that draws a path on the pad, with its two matrix lines.
     fn tracer(&self) -> Option<(usize, usize, usize)> {
-        let find = |d: Dest, first: u8| self.patch.slots.iter().position(|s| s.used() && s.dest == d && (first..first + 9).contains(&s.src.0));
-        let (a, b) = (find(X, 6)?, find(Y, 40)?);
+        let find = |d: Dest, first: u8| self.patch.slots.iter().position(|s| s.used() && s.dest == d && (first..first + 10).contains(&s.src.0));
+        let (a, b) = (find(X, 6)?, find(Y, 39)?);
         let i = self.patch.slots[a].src.0 as usize - 6;
-        (self.patch.slots[b].src.0 as usize == 40 + i).then_some((i, a, b))
+        (self.patch.slots[b].src == Src::lfo_y(i)).then_some((i, a, b))
     }
 
     /// Where the pad stands: by its knobs, and with everything that moves it.
@@ -229,8 +229,8 @@ impl Kit<'_> {
             return;
         }
         // its own LFO if it has one, or the last nobody uses
-        let used = |i: usize| self.s.used.contains(&Src::lfo(i)) || self.s.used.contains(&Src(40 + i as u8));
-        let Some(i) = self.tracer().map(|t| t.0).or_else(|| (0..9).rev().find(|i| !used(*i))) else {
+        let used = |i: usize| self.s.used.contains(&Src::lfo(i)) || self.s.used.contains(&Src::lfo_y(i));
+        let Some(i) = self.tracer().map(|t| t.0).or_else(|| (0..10).rev().find(|i| !used(*i))) else {
             self.say("All LFOs that can draw a path are in use.");
             return;
         };
@@ -250,7 +250,7 @@ impl Kit<'_> {
             p.lfos[i].path = points;
         });
         if self.tracer().is_none() {
-            for (src, d) in [(Src::lfo(i), X), (Src(40 + i as u8), Y)] {
+            for (src, d) in [(Src::lfo(i), X), (Src::lfo_y(i), Y)] {
                 if let Some(s) = self.modulate(src, d, 100.0) {
                     self.edit(|p| p.slots[s].bipolar = true);
                 }

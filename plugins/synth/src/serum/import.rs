@@ -7,7 +7,7 @@ use super::file;
 use crate::fx::spec::{self as fx, FxKind};
 use crate::names::*;
 use crate::patch::*;
-use crate::spec::{self, a, e, f, filter, g, l, lfo, n, o, osc, r, route, s, Show};
+use crate::spec::{self, a, e, f, filter, g, l, lfo, n, o, osc, r, route, s, x, z, zone, Show};
 use std::sync::Arc;
 
 pub struct Imported {
@@ -28,6 +28,7 @@ const OSC_PARAMS: &[(&str, usize)] = &[
     ("kParamFine", o::FINE),
     ("kParamCoarsePit", o::COARSE),
     ("kParamPitch", o::COARSE),
+    ("kParamHzOffset", o::HZ),
     ("kParamPitchTrack", o::TRACK),
     ("kParamUnison", o::UNISON),
     ("kParamDetune", o::DETUNE),
@@ -91,6 +92,11 @@ const ENGINE_PARAMS: &[(&str, usize)] = &[
 /// preset that uses it leaves room for at most this much: 22 dB less, as a
 /// factor on the knob, which is squared.
 const WHITE: f32 = 0.28;
+
+/// Serum's convolution evens files out as ours does, but louder. The sounds
+/// made with it turn cabinets and halls of very different gain down by about
+/// the same amount, and come out as loud as all others with this many dB.
+const IMPULSE: f32 = 12.0;
 
 const NOISE_PARAMS: &[(&str, usize)] = &[
     ("kParamEnable", n::ON),
@@ -161,7 +167,10 @@ const ROUTE_PARAMS: &[(&str, usize)] = &[
     ("kParamFilterBalance", r::BALANCE),
     ("kParamFXBus1Level", r::BUS1),
     ("kParamFXBus2Level", r::BUS2),
+    ("kParamViaEnv1", r::ENV),
 ];
+
+const ZONE_PARAMS: &[(&str, usize)] = &[("kParamKeyZoneMin", z::KEY_LO), ("kParamKeyZoneMax", z::KEY_HI), ("kParamVelocityZoneMin", z::VEL_LO), ("kParamVelocityZoneMax", z::VEL_HI)];
 
 const GLOBAL_PARAMS: &[(&str, usize)] = &[
     ("kParamMasterVolume", g::VOLUME),
@@ -311,7 +320,25 @@ impl Reader<'_> {
             self.level(m, "kParamVolume", osc(i, o::LEVEL));
             // the pitch only the matrix sees adds to the coarse one
             let pitch = param(m, "kParamPitch").num().unwrap_or(0.0) + param(m, "kParamCoarsePit").num().unwrap_or(0.0);
+            let ratio = param(m, "kParamPitchRatio").num().unwrap_or(0.0).round();
+            let coarse = param(m, "kParamCoarsePit").num().unwrap_or(0.0);
+            let pitch = match param(m, "kParamPitchMode").text().unwrap_or("") {
+                // 1 is 2:1, -1 is 1:2
+                "Ratio" => {
+                    let fixed = param(m, "kParamPitchTrack").num().is_some_and(|t| t < 0.5);
+                    // without the keys it starts from the lowest note there is
+                    pitch + 12.0 * if ratio >= 0.0 { (ratio + 1.0).log2() } else { -(1.0 - ratio).log2() } - if fixed { 60.0 } else { 0.0 }
+                }
+                "Harmonics" => {
+                    let n = (pitch - coarse).round();
+                    coarse + 12.0 * if n >= 0.0 { (n + 1.0).log2() } else { -(1.0 - n).log2() }
+                }
+                _ => pitch,
+            };
             self.patch.put(osc(i, o::COARSE), pitch);
+            if !param(m, "kParamPitchMode").text().is_some_and(|t| t == "Ratio") {
+                self.patch.put(osc(i, o::HZ), 0.0);
+            }
             self.patch.put(osc(i, o::KIND), kind.index() as f32);
             let nest = |name: &str| self.body.get(&format!("Oscillator{i}")).get(&format!("{name}{i}")).clone();
             let engine = nest(match kind {
@@ -324,10 +351,6 @@ impl Reader<'_> {
             self.copy(&engine, ENGINE_PARAMS, osc(i, 0));
             if kind != OscKind::Wavetable && param(&engine, "kParamRandomPhase").is_null() {
                 self.patch.put(osc(i, o::RAND), 0.0);
-            }
-            if let Some(d) = param(&engine, "kParamDensity").num() {
-                // stored per millisecond
-                self.patch.put(osc(i, o::DENSITY), d * 1000.0);
             }
             for (name, at) in [("kParamFreqLo", o::FREQ_LO), ("kParamFreqHi", o::FREQ_HI)] {
                 if let Some(hz) = param(&engine, name).num() {
@@ -446,6 +469,14 @@ impl Reader<'_> {
                 self.patch.macros[i] = t.trim().to_string();
             }
         }
+        for i in 0..spec::ZONES {
+            let m = self.body.get(&format!("Oscillator{i}"));
+            self.copy(m, ZONE_PARAMS, zone(i, 0));
+            // untouched it says 126, and still plays the last key
+            if self.patch.values[zone(i, z::KEY_HI)] == 126.0 {
+                self.patch.put(zone(i, z::KEY_HI), 127.0);
+            }
+        }
         for i in 0..spec::SOURCES {
             let m = self.body.get(&format!("RoutingSlot{i}"));
             self.copy(m, ROUTE_PARAMS, route(i, 0));
@@ -456,6 +487,9 @@ impl Reader<'_> {
         if let Some(v) = param(m, "kParamVoiceAmp").num() {
             // half way up is as loud as it was
             self.patch.put(g::AMP, v * 2.0);
+        }
+        if let Some(v) = param(m, "kParamModWheel").num() {
+            self.patch.wheel = (v / 100.0).clamp(0.0, 1.0);
         }
         if let Some(v) = param(m, "kParamBendRangeDn").num() {
             self.patch.put(g::BEND_DOWN, v.abs());
@@ -553,6 +587,7 @@ impl Reader<'_> {
             "LFO" if id < 10 => at(LFO_PARAMS, lfo(id, 0)),
             "Macro" if id < 8 => Some(Dest::Param(spec::MACRO + id)),
             "RoutingSlot" if id < 7 => at(ROUTE_PARAMS, route(id, 0)),
+            "Global" if name == "kParamMasterTuning" => Some(Dest::Param(spec::EXTRA + x::PITCH)),
             "Global" => at(GLOBAL_PARAMS, 0),
             "VoicePanel" => at(PANEL_PARAMS, 0),
             "Arp" | "ArpClip" => at(ARP_PARAMS, spec::ARP),
@@ -592,7 +627,8 @@ impl Reader<'_> {
                 fall: (num("kParamSmoothFall") / 100.0).clamp(0.0, 1.0),
             };
             let trim = if dest == Dest::Param(spec::NOISE + n::LEVEL) { self.white_trim() } else { 1.0 };
-            self.patch.put(spec::AMOUNT + i, num("kParamAmount") * trim);
+            let out = param(&m, "kParamOut").num().map_or(1.0, |v| v / 100.0);
+            self.patch.put(spec::AMOUNT + i, num("kParamAmount") * out * trim);
             self.patch.slots[i] = slot;
         }
     }
@@ -640,6 +676,7 @@ fn fx_values(kind: FxKind, body: &Value, m: &mut Module, notes: &mut Vec<String>
         }
         FxKind::Convolve => {
             let path = body.get("relativePathToIR").text().unwrap_or("");
+            m.values[fx::conv::GAIN] += IMPULSE;
             m.impulse = Source { path: clean(path), audio: audio(body.get("embedded_audio"), body).map(Arc::new) };
         }
         _ => {}
@@ -826,6 +863,44 @@ mod tests {
             assert!((p.values[spec::NOISE + n::LEVEL] - 0.5 * trim).abs() < 1e-5, "{kind}");
             assert!((p.values[spec::AMOUNT] - 50.0 * trim).abs() < 1e-4, "{kind}");
         }
+    }
+
+    /// Rules found by reading Serum's own factory presets.
+    #[test]
+    fn pitch_modes_zones_and_routes_come_over() {
+        let map = |l: Vec<(&str, Value)>| Value::Map(l.into_iter().map(|(k, v)| (k.to_string(), v)).collect());
+        let text = |t: &str| Value::Text(t.to_string());
+        let f = Value::Float;
+        let module = |l: Vec<(&str, Value)>| map(vec![("plainParams", map(l))]);
+        let ratio = module(vec![("kParamPitchMode", text("Ratio")), ("kParamPitchRatio", f(2.0)), ("kParamHzOffset", f(3.5)), ("kParamKeyZoneMin", f(36.0)), ("kParamVelocityZoneMax", f(90.0))]);
+        let harmonic = module(vec![("kParamPitchMode", text("Harmonics")), ("kParamPitch", f(3.0))]);
+        let grains = map(vec![("plainParams", map(vec![("kParamType", text("kOsc_Granular"))])), ("GranularOsc2", module(vec![("kParamDensity", f(20.0))]))]);
+        let line = |out: f64| {
+            map(vec![
+                ("destModuleTypeString", text("Oscillator")),
+                ("destModuleID", f(0.0)),
+                ("destModuleParamName", text("kParamPan")),
+                ("source", Value::List(vec![f(2.0), f(27.0)])),
+                ("plainParams", map(vec![("kParamAmount", f(50.0)), ("kParamOut", f(out))])),
+            ])
+        };
+        let (p, notes) = read(&map(vec![
+            ("Oscillator0", ratio),
+            ("Oscillator1", harmonic),
+            ("Oscillator2", grains),
+            ("RoutingSlot1", module(vec![("kParamViaEnv1", f(0.0))])),
+            ("Global0", module(vec![("kParamModWheel", f(25.0))])),
+            ("ModSlot0", line(50.0)),
+        ]));
+        let v = &p.values;
+        assert!((v[osc(0, o::COARSE)] - 19.02).abs() < 0.01, "three to one: {}", v[osc(0, o::COARSE)]);
+        assert_eq!(v[osc(0, o::HZ)], 3.5);
+        assert_eq!([z::KEY_LO, z::VEL_HI].map(|k| v[zone(0, k)]), [36.0, 90.0]);
+        assert_eq!(v[osc(1, o::COARSE)], 24.0);
+        assert_eq!(v[osc(2, o::DENSITY)], 20.0);
+        assert_eq!([0, 1].map(|i| v[route(i, r::ENV)]), [1.0, 0.0]);
+        assert_eq!((p.wheel, v[spec::AMOUNT]), (0.25, 25.0));
+        assert!(notes.is_empty(), "{notes:?}");
     }
 
     /// Reads every preset under `$PADISAH_SERUM_CORPUS` (not part of the

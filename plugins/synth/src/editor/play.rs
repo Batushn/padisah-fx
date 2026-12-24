@@ -6,7 +6,7 @@ use super::Drawn;
 use crate::engine::arp::{Arp, ArpEvent, Clock};
 use crate::names::ArpShape;
 use crate::patch::{ArpNote, Dest};
-use crate::spec::{self, a, g, r, ARP};
+use crate::spec::{self, a, g, r, z, ARP};
 use padisah_fx_ui::egui::{Align2, CursorIcon, Pos2, Rect, Sense, Vec2};
 use padisah_fx_ui::{mix, sans, stroke};
 
@@ -160,13 +160,24 @@ impl Kit<'_> {
     fn routing(&mut self, b: Rect) {
         self.panel(b);
         let (x, y) = (b.min.x, b.min.y);
-        self.title(Pos2::new(x + 14.0, y + 20.0), "Where it goes");
-        for (cx, t) in [(212.0, "Filter 1 to 2"), (300.0, "To bus 1"), (388.0, "To bus 2")] {
+        self.title(Pos2::new(x + 14.0, y + 20.0), if self.s.keys { "Who plays" } else { "Where it goes" });
+        if self.button("keys", at(x + 118.0, y + 8.0, 76.0, 23.0), if self.s.keys { "Outputs" } else { "Key ranges" }, false) {
+            self.s.keys = !self.s.keys;
+        }
+        let heads: &[(f32, &str)] = if self.s.keys { &[(212.0, "Lowest"), (279.0, "Highest"), (346.0, "Softest"), (413.0, "Hardest")] } else { &[(212.0, "Filter 1 to 2"), (300.0, "To bus 1"), (388.0, "To bus 2")] };
+        for (cx, t) in heads {
             self.small(Pos2::new(x + cx, y + 21.0), t);
         }
         for (i, name) in ["Oscillator A", "Oscillator B", "Oscillator C", "Noise", "Sub", "Filter 1", "Filter 2"].into_iter().enumerate() {
             let yy = y + 36.0 + 26.0 * i as f32;
             self.paint().text(Pos2::new(x + 14.0, yy + 11.5), Align2::LEFT_CENTER, name, sans(14.0), self.pal.type_);
+            if self.s.keys {
+                self.switch(P(spec::route(i, r::ENV)), "By Env 1", Pos2::new(x + 108.0, yy + 11.5));
+                for k in 0..if i < spec::ZONES { z::LEN } else { 0 } {
+                    self.num(P(spec::zone(i, k)), "", at(x + 210.0 + 65.0 * k as f32, yy, 60.0, 23.0));
+                }
+                continue;
+            }
             self.pick(P(spec::route(i, r::TO)), at(x + 108.0, yy, 94.0, 23.0));
             for (k, f) in [r::BALANCE, r::BUS1, r::BUS2].into_iter().enumerate() {
                 // filters have nothing to balance

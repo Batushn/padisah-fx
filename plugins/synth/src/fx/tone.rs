@@ -215,7 +215,7 @@ impl FilterUnit {
 impl Unit for FilterUnit {
     fn process(&mut self, t: &FxTick, l: &mut [f32], r: &mut [f32]) {
         let v = t.v;
-        let cut = v[filt::CUTOFF] + if v[filt::TRACK] > 0.5 { (t.note - 60.0) / 136.7 } else { 0.0 };
+        let cut = v[filt::CUTOFF] + if v[filt::TRACK] > 0.5 { crate::spec::follow(t.note) } else { 0.0 };
         let off = (50.0 - v[filt::PAN]) / 50.0 * 0.25;
         let set = FilterSet {
             kind: FilterKind::at(v[filt::KIND]),
