@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/pfx-art", "crates/pfx-dsp", "crates/pfx-ui", "plugins/saturator", "plugins/reverb", "plugins/delay", "plugins/compressor", "plugins/eq", "plugins/limiter", "tools/lab", "xtask"]
+members = ["crates/pfx-art", "crates/pfx-dsp", "crates/pfx-ui", "plugins/saturator", "plugins/reverb", "plugins/delay", "plugins/compressor", "plugins/eq", "plugins/limiter", "plugins/synth", "tools/lab", "xtask"]
 
 [workspace.package]
 version = "0.1.0"
@@ -26,4 +26,12 @@ strip = "symbols"
 [profile.profiling]
 inherits = "release"
 debug = true
+strip = "none"
+
+# Release speed with fast rebuilds, for tests and listening while working.
+[profile.quick]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
 strip = "none"

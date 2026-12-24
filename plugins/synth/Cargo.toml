@@ -1,0 +1,39 @@
+[package]
+name = "padisah-synth"
+description = "Padisah Synth: a wavetable, sample, granular and spectral synthesizer that opens Serum 2 presets"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+homepage.workspace = true
+repository.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[[bin]]
+name = "padisah-synth"
+path = "src/main.rs"
+required-features = ["standalone"]
+
+[features]
+default = ["plugin"]
+plugin = ["dep:nih_plug", "dep:nih_plug_egui", "dep:padisah-fx-ui"]
+standalone = ["plugin", "nih_plug/standalone"]
+
+[dependencies]
+padisah-fx-dsp.workspace = true
+padisah-fx-art.workspace = true
+padisah-fx-ui = { workspace = true, optional = true }
+nih_plug = { workspace = true, optional = true }
+nih_plug_egui = { workspace = true, optional = true }
+padisah-saturator = { path = "../saturator", default-features = false }
+padisah-reverb = { path = "../reverb", default-features = false }
+padisah-delay = { path = "../delay", default-features = false }
+padisah-compressor = { path = "../compressor", default-features = false }
+padisah-eq = { path = "../eq", default-features = false }
+padisah-limiter = { path = "../limiter", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rustfft = "6"
+ruzstd = "0.8"
+claxon = "0.4"

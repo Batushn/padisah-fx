@@ -15,3 +15,6 @@ name = "Padisah EQ"
 
 [padisah-limiter]
 name = "Padisah Limiter"
+
+[padisah-synth]
+name = "Padisah Synth"
