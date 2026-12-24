@@ -87,6 +87,11 @@ const ENGINE_PARAMS: &[(&str, usize)] = &[
     ("kParamGrainReverse", o::REVERSE),
 ];
 
+/// Serum's White is far quieter than ours at the same knob. A recording of a
+/// preset that uses it leaves room for at most this much: 22 dB less, as a
+/// factor on the knob, which is squared.
+const WHITE: f32 = 0.28;
+
 const NOISE_PARAMS: &[(&str, usize)] = &[
     ("kParamEnable", n::ON),
     ("kParamVolume", n::LEVEL),
@@ -395,11 +400,18 @@ impl Reader<'_> {
                 self.patch.put(spec::NOISE + n::KIND, NoiseKind::Sample.index() as f32);
             }
         }
+        self.patch.values[spec::NOISE + n::LEVEL] *= self.white_trim();
 
         let m = self.body.get("Oscillator4");
         self.copy(m, SUB_PARAMS, spec::SUB);
         self.level(m, "kParamVolume", spec::SUB + s::LEVEL);
         self.copy(m.get("SubOsc4"), SUB_PARAMS, spec::SUB);
+    }
+
+    /// What the noise knob is turned by when Serum's White generator plays;
+    /// see [`WHITE`].
+    fn white_trim(&self) -> f32 {
+        if NoiseKind::at(self.patch.values[spec::NOISE + n::KIND]) == NoiseKind::White { WHITE } else { 1.0 }
     }
 
     fn modules(&mut self) {
@@ -579,7 +591,8 @@ impl Reader<'_> {
                 rise: (num("kParamSmoothRise") / 100.0).clamp(0.0, 1.0),
                 fall: (num("kParamSmoothFall") / 100.0).clamp(0.0, 1.0),
             };
-            self.patch.put(spec::AMOUNT + i, num("kParamAmount"));
+            let trim = if dest == Dest::Param(spec::NOISE + n::LEVEL) { self.white_trim() } else { 1.0 };
+            self.patch.put(spec::AMOUNT + i, num("kParamAmount") * trim);
             self.patch.slots[i] = slot;
         }
     }
@@ -780,7 +793,7 @@ mod tests {
         assert_eq!(shown(osc(1, o::LEVEL)), "-2.5 dB");
         assert!((p.values[osc(1, o::LEVEL)] - 0.87).abs() < 0.005);
         assert_eq!(p.values[osc(2, o::LEVEL)], 0.0);
-        for (at, steps) in [(spec::NOISE + n::LEVEL, 21.0), (spec::SUB + s::LEVEL, 136.0), (g::VOLUME, 73.0)] {
+        for (at, steps) in [(spec::NOISE + n::LEVEL, 21.0 * WHITE), (spec::SUB + s::LEVEL, 136.0), (g::VOLUME, 73.0)] {
             assert!((p.values[at] * 228.0 - steps).abs() < 0.005, "{} instead of {steps}", p.values[at] * 228.0);
         }
         assert_eq!(shown(g::VOLUME), "-14.8 dB");
@@ -789,6 +802,30 @@ mod tests {
         assert_eq!(p.values[g::AMP], spec::specs()[g::AMP].default);
         assert_eq!([e::CURVE_A, e::CURVE_D, e::CURVE_R].map(|k| p.values[spec::env(0, k)]), [40.0, 60.0, 60.0]);
         assert!(notes.is_empty(), "{notes:?}");
+    }
+
+    /// White comes in quieter, along with what the matrix adds to it; the
+    /// other kinds keep their knob.
+    #[test]
+    fn white_noise_is_trimmed() {
+        let map = |l: Vec<(&str, Value)>| Value::Map(l.into_iter().map(|(k, v)| (k.to_string(), v)).collect());
+        let text = |t: &str| Value::Text(t.to_string());
+        for (kind, trim) in [("White", WHITE), ("Pink", 1.0)] {
+            let noise = map(vec![
+                ("plainParams", map(vec![("kParamVolume", Value::Float(0.25))])),
+                ("NoiseOsc3", map(vec![("plainParams", map(vec![("kParamNoiseType", text(kind))]))])),
+            ]);
+            let line = map(vec![
+                ("destModuleTypeString", text("Oscillator")),
+                ("destModuleID", Value::Float(3.0)),
+                ("destModuleParamName", text("kParamVolume")),
+                ("source", Value::List(vec![Value::Float(2.0), Value::Float(27.0)])),
+                ("plainParams", map(vec![("kParamAmount", Value::Float(50.0))])),
+            ]);
+            let (p, _) = read(&map(vec![("Oscillator3", noise), ("ModSlot0", line)]));
+            assert!((p.values[spec::NOISE + n::LEVEL] - 0.5 * trim).abs() < 1e-5, "{kind}");
+            assert!((p.values[spec::AMOUNT] - 50.0 * trim).abs() < 1e-4, "{kind}");
+        }
     }
 
     /// Reads every preset under `$PADISAH_SERUM_CORPUS` (not part of the
