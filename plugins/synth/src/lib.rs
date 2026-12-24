@@ -24,6 +24,7 @@ pub mod program;
 pub mod sample;
 pub mod serum;
 pub mod spec;
+pub mod tweak;
 pub mod wave;
 
 #[cfg(feature = "plugin")]

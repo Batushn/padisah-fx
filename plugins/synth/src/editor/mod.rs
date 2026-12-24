@@ -7,6 +7,7 @@ mod browse;
 mod curves;
 mod effects;
 mod kit;
+mod mascot;
 mod matrix;
 mod menu;
 mod play;
@@ -128,6 +129,7 @@ pub struct View {
     /// The effect being moved to another place in its rack.
     pub moving: Option<u32>,
     pub browser: browse::Browser,
+    tweak: mascot::Tweak,
 
     /// A name being typed: which macro, and the text so far.
     naming: Option<(usize, String)>,
@@ -248,6 +250,7 @@ fn poster(ui: &mut egui::Ui, set: &ParamSetter, p: &SynthParams, s: &mut View, p
     k.wheels();
     k.keyboard();
     k.scope();
+    k.mascot();
     k.foot();
     k.show_sheet();
     k.ask();
@@ -507,7 +510,7 @@ impl Kit<'_> {
     }
 
     fn scope(&mut self) {
-        let b = at(874.0, 706.0, 198.0, 62.0);
+        let b = at(874.0, 706.0, 176.0, 62.0);
         let p = self.plate(b);
         let mut buf = std::mem::take(&mut self.s.scope);
         self.p.link.seen.scope(&mut buf);
@@ -528,6 +531,30 @@ impl Kit<'_> {
             .collect();
         line(&p, pts, 1.8, self.pal.paper);
         self.s.scope = buf;
+    }
+
+    fn mascot(&mut self) {
+        let resp = self.ui.interact(self.s.tweak.bounds(), self.ui.id().with("tweak"), Sense::click());
+        if resp.hovered() {
+            self.ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+            self.s.hint = "Tweak. It holds the eight macros, one in each arm.";
+        }
+        let macros = std::array::from_fn(|i| Dest::Param(MACRO + i));
+        let input = mascot::Input {
+            dt: self.dt,
+            time: self.now,
+            knobs: macros.map(|d| self.norm(d)),
+            moved: macros.map(|d| self.moved(d).unwrap_or_else(|| self.norm(d))),
+            // singing from -30 dB up
+            loud: ((self.s.peak[0].max(self.s.peak[1]) - 0.375) / 0.6).clamp(0.0, 1.0),
+            voices: self.s.glimpse.voices,
+            pointer: self.ui.input(|i| i.pointer.latest_pos()),
+            hovered: resp.hovered(),
+            clicked: resp.clicked(),
+        };
+        let p = self.paint();
+        self.s.tweak.update(&input);
+        self.s.tweak.draw(&p, Pos2::new(1126.0, 762.0), 0.57, &input);
     }
 
     /// One line of help, or what just happened.

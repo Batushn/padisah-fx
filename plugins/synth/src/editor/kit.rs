@@ -214,7 +214,7 @@ impl<'a> Kit<'a> {
     }
 
     /// Where modulation has a control right now, as a knob position.
-    fn moved(&self, d: Dest) -> Option<f32> {
+    pub fn moved(&self, d: Dest) -> Option<f32> {
         let seen = &self.p.link.seen;
         match d {
             Dest::None => None,
