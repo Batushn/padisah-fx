@@ -105,7 +105,7 @@ pub struct Browser {
     /// What a Serum preset has that plays differently here.
     notes: Vec<String>,
     /// The name being typed to save under.
-    save: Option<String>,
+    save: Option<(String, String)>,
     /// The file Delete was pressed for, and when.
     doomed: Option<(PathBuf, f64)>,
 }
@@ -646,12 +646,15 @@ impl Kit<'_> {
         p.line_segment([Pos2::new(x, foot + 34.0), Pos2::new(x + w, foot + 34.0)], stroke(1.2, pal.faint()));
 
         // saving
-        let mut name = self.s.browser.save.take().unwrap_or_else(|| patch.name.clone());
+        // what is typed stays until the preset changes: the click on Save takes
+        // the keyboard away from the line first
+        let typed = self.s.browser.save.take().filter(|(of, _)| *of == patch.name).map(|t| t.1);
+        let mut name = typed.unwrap_or_else(|| patch.name.clone());
         let r = self.field("save-name", at(x, foot + 48.0, w - 76.0, 30.0), &mut name, "Name");
         let enter = r.lost_focus() && self.ui.input(|i| i.key_pressed(Key::Enter));
         let save = self.button("save", at(x + w - 68.0, foot + 48.0, 68.0, 30.0), "Save", true);
-        if r.has_focus() {
-            self.s.browser.save = Some(name.clone());
+        if r.has_focus() || name != patch.name {
+            self.s.browser.save = Some((patch.name.clone(), name.clone()));
         }
         if (save || enter) && !name.trim().is_empty() {
             let mut now = self.p.patch();

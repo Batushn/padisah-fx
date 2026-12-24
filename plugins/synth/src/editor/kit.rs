@@ -303,6 +303,10 @@ impl<'a> Kit<'a> {
             let v = k.spec(d).map_or(0.0, |s| s.default);
             k.put(d, v);
         })];
+        if !s.is_choice() && self.synced_text(d).is_none() {
+            let now = s.format(self.value(d));
+            items.push(Item::new("Type a value", move |k| k.s.asking = Some((d, rect, now.clone()))));
+        }
         for k in self.s.mods.get(&d).cloned().unwrap_or_default() {
             let src = self.patch.slots[k].src;
             let amount = self.val(spec::AMOUNT + k);

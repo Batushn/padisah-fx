@@ -270,7 +270,8 @@ impl Kit<'_> {
         // the controls: the effect's own, then how much of it
         let params = m.kind.params();
         let mut list: Vec<usize> = (2..params.len()).collect();
-        if m.kind.branches() == 0 {
+        // the Padisah ones bring their own mix knob
+        if m.kind.branches() == 0 && m.kind.param("p_mix").is_none() {
             list.push(MIX);
         }
         list.push(LEVEL);

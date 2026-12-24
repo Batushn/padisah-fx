@@ -60,6 +60,13 @@ pub enum Drawn {
     AuxShape(usize),
 }
 
+/// What became of a line being typed.
+enum Entry {
+    Open,
+    Done,
+    Dropped,
+}
+
 /// The card with everything a panel has no room for.
 pub struct Sheet {
     pub title: String,
@@ -122,6 +129,8 @@ pub struct View {
 
     /// A name being typed: which macro, and the text so far.
     naming: Option<(usize, String)>,
+    /// A value being typed: of what, where, and the text so far.
+    pub asking: Option<(Dest, Rect, String)>,
     peak: [f32; 2],
     scope: Vec<f32>,
     /// The key the mouse holds down.
@@ -178,6 +187,8 @@ pub fn create(params: Arc<SynthParams>) -> Option<Box<dyn Editor>> {
             view.menu = None;
             view.carry = None;
             view.key = None;
+            view.naming = None;
+            view.asking = None;
             view.seen = None;
         },
         move |ctx, set, view| {
@@ -230,6 +241,7 @@ fn poster(ui: &mut egui::Ui, set: &ParamSetter, p: &SynthParams, s: &mut View, p
     k.scope();
     k.foot();
     k.show_sheet();
+    k.ask();
     k.show_menu();
     k.cable();
     k.show_tip();
@@ -314,13 +326,14 @@ impl Kit<'_> {
             let chip = at(x, 619.0, 78.0, 21.0);
             if self.s.naming.as_ref().is_some_and(|n| n.0 == i) {
                 let (_, mut text) = self.s.naming.take().unwrap();
-                let r = self.field("macro-name", chip, &mut text, "Name");
-                if r.lost_focus() || self.ui.input(|i| i.key_pressed(Key::Enter)) {
-                    let text = text.trim().to_string();
-                    self.s.touch();
-                    self.p.link.note(|p| p.macros[i] = text);
-                } else {
-                    self.s.naming = Some((i, text));
+                match self.entry("macro-name", chip, &mut text) {
+                    Entry::Done => {
+                        let text = text.trim().to_string();
+                        self.s.touch();
+                        self.p.link.note(|p| p.macros[i] = text);
+                    }
+                    Entry::Dropped => {}
+                    Entry::Open => self.s.naming = Some((i, text)),
                 }
             } else {
                 let name = &self.patch.macros[i];
@@ -555,10 +568,11 @@ impl Kit<'_> {
             sheet.tall = y + 8.0 - card.min.y;
         });
         let (pressed, pos, escape) = self.ui.input(|i| (i.pointer.any_pressed(), i.pointer.interact_pos(), i.key_pressed(Key::Escape)));
-        let away = pressed && !sheet.fresh && self.s.menu.is_none() && pos.is_some_and(|q| !card.contains(q) && q.y < 606.0);
+        let busy = self.s.menu.is_some() || self.s.asking.is_some();
+        let away = pressed && !sheet.fresh && !busy && pos.is_some_and(|q| !card.contains(q) && q.y < 606.0);
         sheet.fresh = false;
         // another one may have been opened meanwhile
-        if !close && !away && !(escape && self.s.menu.is_none()) && self.s.sheet.is_none() {
+        if !close && !away && !(escape && !busy) && self.s.sheet.is_none() {
             self.s.sheet = Some(sheet);
         }
     }
@@ -606,6 +620,7 @@ impl Kit<'_> {
         self.ui.painter().rect_filled(rect, rect.height() * 0.5, mix(pal.paper, Color32::WHITE, 0.45));
         self.ui.painter().rect_stroke(rect, rect.height() * 0.5, stroke(1.6, pal.type_), egui::StrokeKind::Inside);
         let size = (rect.height() * 0.56).min(15.0);
+        self.ui.visuals_mut().selection = egui::style::Selection { bg_fill: mix(pal.paper, Color32::WHITE, 0.05), stroke: stroke(1.5, pal.type_) };
         let edit = egui::TextEdit::singleline(text)
             .id(id)
             .frame(false)
@@ -616,6 +631,53 @@ impl Kit<'_> {
             .vertical_align(egui::Align::Center)
             .desired_width(rect.width());
         self.ui.put(rect, edit)
+    }
+
+    /// A line that takes the keyboard right away, with everything selected,
+    /// until Enter, Escape or a click elsewhere.
+    fn entry(&mut self, id: &str, rect: Rect, text: &mut String) -> Entry {
+        let fresh = self.ui.id().with(("entry", id));
+        let r = self.field(id, rect, text, "");
+        if !self.ui.data(|m| m.get_temp(fresh).unwrap_or(false)) {
+            self.ui.data_mut(|m| m.insert_temp(fresh, true));
+            r.request_focus();
+            let mut state = egui::text_edit::TextEditState::load(self.ui.ctx(), r.id).unwrap_or_default();
+            let all = egui::text::CCursorRange::two(egui::text::CCursor::new(0), egui::text::CCursor::new(text.chars().count()));
+            state.cursor.set_char_range(Some(all));
+            state.store(self.ui.ctx(), r.id);
+            return Entry::Open;
+        }
+        let end = if self.ui.input(|i| i.key_pressed(Key::Escape)) {
+            Entry::Dropped
+        } else if r.lost_focus() || self.ui.input(|i| i.key_pressed(Key::Enter)) {
+            Entry::Done
+        } else {
+            return Entry::Open;
+        };
+        self.ui.data_mut(|m| m.remove::<bool>(fresh));
+        r.surrender_focus();
+        end
+    }
+
+    /// The box a value is typed into.
+    fn ask(&mut self) {
+        let Some((d, rect, mut text)) = self.s.asking.take() else { return };
+        let Some(s) = self.spec(d) else { return };
+        let b = Rect::from_center_size(rect.center_bottom() - Vec2::new(0.0, 10.0), Vec2::new(92.0, 26.0));
+        let b = b.translate(Vec2::new((24.0 - b.min.x).max(0.0) - (b.max.x - 1176.0).max(0.0), 0.0));
+        let ctx = self.ui.ctx().clone();
+        let area = egui::Area::new(egui::Id::new("synth-ask")).order(egui::Order::Foreground).fixed_pos(b.min);
+        match area.show(&ctx, |ui| self.on(ui).entry("value", b, &mut text)).inner {
+            Entry::Done => {
+                if let Some(v) = s.parse(&text) {
+                    self.put(d, v);
+                } else if !text.trim().is_empty() {
+                    self.say(format!("\"{}\" is not a value here.", text.trim()));
+                }
+            }
+            Entry::Dropped => {}
+            Entry::Open => self.s.asking = Some((d, rect, text)),
+        }
     }
 
     /// Draws one of the patch's own curves and lets it be edited.
