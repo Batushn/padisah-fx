@@ -245,6 +245,17 @@ impl Spec {
         Self::of(&(0..FRAME).map(|i| f(i as f32 / FRAME as f32)).collect::<Vec<_>>())
     }
 
+    /// Turns the harmonics so that they don't all peak at the same moment.
+    /// The same spectrum fills the cycle instead of making one spike in it,
+    /// and is 4 to 7 dB louder for the same peak, behind a filter too. Every
+    /// frame is turned alike, so the ones between two frames stay whole.
+    fn spread(mut self) -> Spec {
+        for (k, c) in self.0.iter_mut().enumerate() {
+            *c *= Complex32::from_polar(1.0, (1.4 * (k * k) as f64 % std::f64::consts::TAU) as f32);
+        }
+        self
+    }
+
     /// Peak to `level`.
     fn peak(self, level: f32) -> Spec {
         let p = self.wave().iter().fold(1e-9f32, |m, x| m.max(x.abs()));
@@ -331,9 +342,8 @@ fn vowels(t: f32, order: &[usize], width: f32) -> Spec {
     })
 }
 
-/// The same mouth without the chest behind it: a weak fundamental, wide
-/// formants, and phases that spread the energy over the cycle instead of
-/// piling it up in one spike.
+/// The same mouth without the chest behind it: a weak fundamental and wide
+/// formants.
 fn mouth(t: f32, order: &[usize]) -> Spec {
     let p = t * (order.len() - 1) as f32;
     let i = (p as usize).min(order.len().saturating_sub(2));
@@ -349,9 +359,9 @@ fn mouth(t: f32, order: &[usize]) -> Spec {
             g += l / (1.0 + ((x * 110.0 - c) / (1.8 * (80.0 + c * 0.08))).powi(2));
         }
         let low = [0.45, 0.8].get(k - 1).copied().unwrap_or(1.0);
-        s.add(k, g * low / x.powf(0.45) / (1.0 + (x / 260.0).powi(2)), 0.35 * x.powf(1.3));
+        s.add(k, g * low / x.powf(0.45) / (1.0 + (x / 260.0).powi(2)), 0.0);
     }
-    s
+    s.spread()
 }
 
 fn fm(ratio: f32, index: f32) -> Spec {
@@ -496,7 +506,7 @@ const OWN: &[(&str, usize, Recipe)] = &[
         let steps = 64.0 * (1.0 - t).powi(2) + 3.0;
         Spec::drawn(|x| (TAU * (x * steps).floor() / steps).sin() * 0.8 + 0.2 * (1.0 - 2.0 * (x * 3.0).fract()))
     }),
-    ("Buzz", 64, |t| Spec::sines(|k| if (k as f32) < 4.0 + 60.0 * t { 1.0 / (k as f32).powf(0.4) } else { 0.0 }).peak(1.0)),
+    ("Buzz", 64, |t| Spec::sines(|k| if (k as f32) < 4.0 + 60.0 * t { 1.0 / (k as f32).powf(0.4) } else { 0.0 }).spread().peak(1.0)),
     ("Random Partials", 64, |t| {
         let f = t * 15.0;
         let i = f as u32;
@@ -509,6 +519,7 @@ const OWN: &[(&str, usize, Recipe)] = &[
                 0.0
             }
         })
+        .spread()
         .peak(1.0)
     }),
     ("Static", 64, |t| {
@@ -646,6 +657,18 @@ mod tests {
                 });
             }
         });
+    }
+
+    #[test]
+    fn dense_tables_fill_their_cycle() {
+        for (name, least) in [("Mouth", 0.38), ("Buzz", 0.35), ("Random Partials", 0.25)] {
+            let t = own(name).unwrap();
+            for f in 0..t.frames {
+                let w = t.outline(f, FRAME);
+                let rms = (w.iter().map(|x| x * x).sum::<f32>() / w.len() as f32).sqrt();
+                assert!(rms > least, "{name} {f}: {rms}");
+            }
+        }
     }
 
     #[test]

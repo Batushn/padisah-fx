@@ -106,7 +106,7 @@ plays.**
   with curves, a second source to scale by, and rise and fall.
 - **Effects**: sixteen kinds, plus the six Padisah effects themselves with
   their presets, in a main rack and two send buses, in any order.
-- **60 presets** made for it, each with named macros. A click hears one, the
+- **66 presets** made for it, each with named macros. A click hears one, the
   arrow keys walk through them.
 - **MPE**, glide, legato, per-note randomness and undo for everything.
 
@@ -117,6 +117,27 @@ arm. Turn one and that arm comes up, the pointer of its knob turning along,
 while Tweak bites its tongue and watches. A macro moved by the matrix moves
 its arm too. It sings along with what you play, follows your pointer, and
 hops when you click it or open another preset.
+
+### Morph
+
+<p align="center"><img src="docs/synth-morph.webp" alt="The Morph page: a pad with a sound in each corner and a circle drawn across it" width="900"></p>
+
+- **Five sounds at once.** The knobs are in the middle of the pad and
+  another sound waits in every corner. Drag, and oscillators, filters,
+  envelopes and effects all turn into the other sound together. Every voice
+  morphs on its own, so velocity or an LFO can send each note somewhere else.
+- **Record a path.** Draw on the pad once and it goes that way again and
+  again, in time with the song.
+- **Roll the dice.** Four new sounds made from yours: brighter, softer,
+  moving and rougher. You choose how far off they may be and what may
+  change. Each one is played once, unheard, to make it as loud as the
+  original.
+- **Pure chords** retunes every chord as you play it, so thirds and fifths
+  stop beating, the way singers do it.
+- **Alive** builds every voice a little differently and lets its pitch,
+  filter and envelopes wander, like an old analog polysynth.
+- **Polish** keeps the lows in the middle, holds back harsh highs only while
+  they stick out, and stops peaks at -1 dB.
 
 ### Serum 2 presets
 
@@ -142,11 +163,18 @@ none of their presets, tables or samples are included here.
 
 Measured (`cargo run -p lab --release --bin synth`):
 - In tune within 0.2 cents from A0 to C8.
-- Below 20 kHz a plain saw's aliasing is -73 dB or lower. Synced, it is
-  -83 dB at C3 and -68 dB at C7.
+- **Fine**, the switch under the meter, runs the voices at four times the
+  sample rate instead of twice. It is on by default, and always on when the
+  DAW bounces to a file.
+- Aliasing below 20 kHz, for notes from C1 to C7: a plain saw stays at
+  -88 dB or lower, synced it is between -75 and -91 dB. The hardest warps
+  are louder up high: Mirror reaches -56 dB at C7.
 - The filters fall 6, 12, 18 and 24 dB an octave as their names say.
-- Half of the presets need less than 10% of one core for a four-note
-  chord with all their effects.
+- Moving a knob, a macro or the pad leaves no steps in the sound: what it
+  adds is 85 dB or more below the tone.
+- Half of the presets need less than 8.4% of one core for a four-note chord
+  with all their effects, and the heaviest 29%. Without Fine it is 6.8% and
+  21%.
 
 ## Padisah Reverb
 
@@ -476,7 +504,7 @@ cargo run -p lab --release --bin delay     # delay: timing, loop colour, runaway
 cargo run -p lab --release --bin compressor # compressor: static curve, timing, colour, CPU
 cargo run -p lab --release --bin eq        # eq: drawn vs heard, slopes, dynamics, colour, CPU
 cargo run -p lab --release --bin limiter   # limiter: ceiling, true peak, loudness, CPU
-cargo run -p lab --release --bin synth     # synth: tuning, aliasing, filter slopes, CPU
+cargo run -p lab --release --bin synth fine # synth: tuning, aliasing, filter slopes, CPU (leave out fine for twice the rate)
 cargo run -p lab --release --bin puff      # mascot poses as SVG (also pep, loop, squeeze, trill, brick, tweak)
 ```
 
@@ -505,7 +533,7 @@ plugins/delay      dsp.rs (no deps), snail.rs (the mascot), the plugin and edito
 plugins/compressor dsp.rs (no deps), squeeze.rs (the mascot), the plugin and editor
 plugins/eq         dsp.rs (no deps), trill.rs (the mascot), spectrum.rs, the plugin and editor
 plugins/limiter    dsp.rs (no deps, with the loudness meter), brick.rs (the mascot), the plugin and editor
-plugins/synth      engine/ (the sound), serum/ (reading its presets), fx/, presets.txt, tweak.rs (the mascot), the plugin and editor
+plugins/synth      engine/ (the sound), serum/ (reading its presets), fx/, vary.rs (the dice), presets.txt, tweak.rs (the mascot), the plugin and editor
 vendor             baseview and egui-baseview, changed to take dropped files
 tools/lab          offline measurements and mascot sheets
 xtask              bundler (NIH-plug)

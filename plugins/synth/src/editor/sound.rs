@@ -556,7 +556,7 @@ impl Kit<'_> {
                 if path.len() > 1 {
                     pts.extend(path.iter().map(|q| c + Vec2::new((q[0] - 0.5) * 2.0 * size, (0.5 - q[1]) * 2.0 * size)));
                 } else {
-                    pts.extend((0..=60).map(|k| c + Vec2::angled(k as f32 / 60.0 * std::f32::consts::TAU) * size));
+                    pts.extend((0..=60).map(|k| c + Vec2::angled((k as f32 / 60.0 - 0.25) * std::f32::consts::TAU) * size));
                 }
                 if let Some(h) = head {
                     let k = (h * (pts.len() - 1) as f32) as usize;

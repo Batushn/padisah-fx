@@ -241,7 +241,11 @@ fn poster(ui: &mut egui::Ui, set: &ParamSetter, p: &SynthParams, s: &mut View, p
     #[cfg(feature = "standalone")]
     if now < 0.5 && k.s.undo.is_empty() {
         if let Ok(f) = std::env::var("PFX_DEMO_PRESET") {
-            k.open_file(std::path::Path::new(&f), None);
+            // a file, or the name of one that ships with the synth
+            match crate::presets::list().iter().find(|x| x.name == f) {
+                Some(x) => k.load(x.patch()),
+                None => k.open_file(std::path::Path::new(&f), None),
+            }
         }
     }
     k.mix_corners();

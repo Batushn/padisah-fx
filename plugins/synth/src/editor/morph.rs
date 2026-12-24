@@ -84,11 +84,10 @@ impl Kit<'_> {
         }
         if let Some((i, ..)) = self.tracer() {
             // the way it goes round
-            let path = &self.patch.lfos[i].path;
-            let pts: Vec<Pos2> = path.iter().map(|q| to([(q[0] - 0.5 + set[0]).clamp(0.0, 1.0), (q[1] - 0.5 + set[1]).clamp(0.0, 1.0)])).collect();
-            if pts.len() > 1 {
-                line(&p, pts, 2.0, pal.ink);
-            }
+            let shape = crate::patch::LfoShape { curve: Default::default(), path: self.patch.lfos[i].path.clone() };
+            let way = crate::engine::lfo::LfoTable::new(&shape);
+            let pts = (0..=96).map(|k| way.on_path(k as f32 / 96.0)).map(|q| to([(q[0] - 0.5 + set[0]).clamp(0.0, 1.0), (q[1] - 0.5 + set[1]).clamp(0.0, 1.0)]));
+            line(&p, pts.collect(), 2.0, pal.ink);
         }
         if self.s.morph.path.len() > 1 {
             line(&p, self.s.morph.path.iter().map(|q| to(q.1)).collect(), 3.0, pal.ink);
@@ -106,7 +105,7 @@ impl Kit<'_> {
         let armed = self.s.morph.armed;
         if resp.hovered() {
             self.ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
-            self.s.hint = if armed { "Draw with the button held. The pad will go that way again and again, in time with the song." } else { "Drag towards a corner to mix that sound in. Double click for the middle." };
+            self.s.hint = if armed { "Draw with the button held. The pad will go that way again and again, in time with the song." } else { "Drag towards a corner to mix it in. Double click for the middle." };
         }
         if resp.drag_started() {
             self.begin(X);

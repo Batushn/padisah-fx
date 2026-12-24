@@ -935,7 +935,7 @@ corner: Felt | a: pos 0 | f1: cutoff 700 Hz
 corner: Steel | a: pos 180, warp1 Sync, amt1 22% | b: level -9 dB | f1: cutoff 8 kHz, drive 25 | env2: decay 120 ms
 
 = Barbershop: Four voices that listen to each other. Hold a seventh chord and let it lock.
-a: wave Mouth, pos 60, unison 2, detune 0.05, width 60, level -4 dB, smooth
+a: wave Mouth, pos 60, unison 2, detune 0.05, width 60, level -8.7 dB, smooth
 b: wave Hum, pos 90, level -14 dB, to Filter, smooth
 f1: kind Low 12, cutoff 3.4 kHz, reso 5
 env1: attack 70 ms, decay 1 s, sustain -1 dB, release 220 ms

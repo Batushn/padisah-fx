@@ -29,7 +29,7 @@ impl LfoTable {
         }
     }
 
-    fn on_path(&self, phase: f32) -> [f32; 2] {
+    pub fn on_path(&self, phase: f32) -> [f32; 2] {
         let n = self.path.len();
         if n < 2 {
             // without a path: a circle
