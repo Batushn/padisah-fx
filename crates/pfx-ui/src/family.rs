@@ -9,7 +9,7 @@
 //! | Limiter    | navy       | Brick, a stout little wall                |
 //! | Reverb     | sky        | Puff, a cloud that echoes                 |
 //! | Delay      | mint       | Loop, a snail that repeats itself         |
-//! | Synth      | marigold   |                                           |
+//! | Synth      | marigold   | Tweak, an octopus with eight knobs        |
 
 use crate::Palette;
 

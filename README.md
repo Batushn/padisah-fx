@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/mascots.png" alt="Pep the habanero, Puff the cloud, Loop the snail, Squeeze the accordion, Trill the songbird and Brick the brick" width="1000">
+  <img src="docs/mascots.png" alt="Pep the habanero, Puff the cloud, Loop the snail, Squeeze the accordion, Trill the songbird, Brick the brick and Tweak the octopus" width="1000">
 </p>
 
 <h1 align="center">Padisah FX</h1>
@@ -53,7 +53,7 @@ Plugins that sound as good as the expensive ones and are a joy to look at.
 | **Padisah Compressor** | grape | Squeeze, a squishy accordion | beta |
 | **Padisah EQ** | teal | Trill, a songbird with a tuning-fork tail | beta |
 | **Padisah Limiter** | navy | Brick, a stout little wall | beta |
-| **Padisah Synth** | marigold | on its way | new, in the next release |
+| **Padisah Synth** | marigold | Tweak, an octopus with a knob in every arm | new, in the next release |
 
 ### Presets
 
@@ -78,7 +78,7 @@ can be undone and automated.
 
 ## Padisah Synth
 
-<p align="center"><img src="docs/synth.png" alt="Padisah Synth" width="900"></p>
+<p align="center"><img src="docs/synth.png" alt="Padisah Synth with Tweak" width="900"></p>
 
 A synthesizer with everything on one poster: three oscillators, two
 filters, four envelopes, ten LFOs, eight macros, a 64-line matrix, an
@@ -111,6 +111,12 @@ plays.**
 - **MPE**, glide, legato, per-note randomness and undo for everything.
 
 <p align="center"><img src="docs/synth-pages.webp" alt="The Effects, Matrix, Play and Browse pages" width="900"></p>
+
+**Tweak** sits beside the scope and holds the eight macros, one in each
+arm. Turn one and that arm comes up, the pointer of its knob turning along,
+while Tweak bites its tongue and watches. A macro moved by the matrix moves
+its arm too. It sings along with what you play, follows your pointer, and
+hops when you click it or open another preset.
 
 ### Serum 2 presets
 
@@ -469,7 +475,7 @@ cargo run -p lab --release --bin compressor # compressor: static curve, timing, 
 cargo run -p lab --release --bin eq        # eq: drawn vs heard, slopes, dynamics, colour, CPU
 cargo run -p lab --release --bin limiter   # limiter: ceiling, true peak, loudness, CPU
 cargo run -p lab --release --bin synth     # synth: tuning, aliasing, filter slopes, CPU
-cargo run -p lab --release --bin puff      # mascot poses as SVG (also pep, loop, squeeze, trill, brick)
+cargo run -p lab --release --bin puff      # mascot poses as SVG (also pep, loop, squeeze, trill, brick, tweak)
 ```
 
 ### Using the DSP in your own app
@@ -497,7 +503,7 @@ plugins/delay      dsp.rs (no deps), snail.rs (the mascot), the plugin and edito
 plugins/compressor dsp.rs (no deps), squeeze.rs (the mascot), the plugin and editor
 plugins/eq         dsp.rs (no deps), trill.rs (the mascot), spectrum.rs, the plugin and editor
 plugins/limiter    dsp.rs (no deps, with the loudness meter), brick.rs (the mascot), the plugin and editor
-plugins/synth      engine/ (the sound), serum/ (reading its presets), fx/, presets.txt, the plugin and editor
+plugins/synth      engine/ (the sound), serum/ (reading its presets), fx/, presets.txt, tweak.rs (the mascot), the plugin and editor
 vendor             baseview and egui-baseview, changed to take dropped files
 tools/lab          offline measurements and mascot sheets
 xtask              bundler (NIH-plug)
@@ -514,7 +520,7 @@ xtask              bundler (NIH-plug)
       console and vintage curves, analyser
 - [x] Limiter and Brick: clean, punch and loud, true peak, loudness meter
 - [x] Presets: factory sets for every plugin, your own saved as files
-- [x] Synth: wavetables, samples, grains and spectra, opens Serum 2 presets
+- [x] Synth and Tweak: wavetables, samples, grains and spectra, opens Serum 2 presets
 - [ ] Signed release builds
 - [ ] Fixes for the remaining `clap-validator` state tests (an upstream
       NIH-plug issue: 40 of 44 pass)
