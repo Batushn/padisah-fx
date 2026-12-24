@@ -993,7 +993,7 @@ impl Noise {
             }
             _ => {
                 for i in 0..len {
-                    let w = [self.white(), self.white()];
+                    let w = [self.white(); 2];
                     let y: [f32; 2] = match kind {
                         NoiseKind::Pink => std::array::from_fn(|c| {
                             let p = &mut self.pink[c];

@@ -299,10 +299,11 @@ fn vowels(t: f32, order: &[usize], width: f32) -> Spec {
         for j in 0..3 {
             let c = a[j].0 * (b[j].0 / a[j].0).powf(f);
             let l = a[j].1 + (b[j].1 - a[j].1) * f;
-            let w = width * (60.0 + c * 0.06);
+            let w = width * (80.0 + c * 0.08);
             g += l / (1.0 + ((hz - c) / w).powi(2));
         }
-        g / (k as f32).powf(0.35)
+        // the throat behind the mouth keeps the low end full
+        g / (k as f32).powf(0.45) + 0.75 / (k as f32).powf(1.1) / (1.0 + (k as f32 / 14.0).powi(2))
     })
 }
 
