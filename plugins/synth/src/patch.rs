@@ -545,6 +545,35 @@ impl Patch {
         uid
     }
 
+    /// Takes an effect out, and the matrix lines aimed at it.
+    pub fn remove_fx(&mut self, uid: u32) {
+        for rack in &mut self.racks {
+            if let Some(i) = rack.iter().position(|m| m.uid == uid) {
+                resize_branch(rack, i, -1);
+                rack.remove(i);
+            }
+        }
+        for s in &mut self.slots {
+            if matches!(s.dest, Dest::Fx { uid: u, .. } if u == uid) {
+                *s = Slot::default();
+            }
+        }
+    }
+
+    /// Moves an effect to a place in its own rack, counted without it. Put
+    /// between two effects of a splitter's branch it joins them.
+    pub fn move_fx(&mut self, uid: u32, to: usize) {
+        for rack in &mut self.racks {
+            if let Some(i) = rack.iter().position(|m| m.uid == uid) {
+                resize_branch(rack, i, -1);
+                let m = rack.remove(i);
+                let to = to.min(rack.len());
+                resize_branch(rack, to, 1);
+                rack.insert(to, m);
+            }
+        }
+    }
+
     /// Puts a modulation into the first free slot.
     pub fn modulate(&mut self, src: Src, dest: Dest, amount: f32) -> Option<usize> {
         let i = self.slots.iter().position(|s| !s.used())?;
@@ -570,6 +599,22 @@ impl Patch {
 
     pub fn from_json(text: &str) -> Result<Self, String> {
         serde_json::from_str(text).map_err(|e| e.to_string())
+    }
+}
+
+/// Every splitter whose branch reaches over place `i` counts one more or
+/// one less.
+fn resize_branch(rack: &mut [Module], i: usize, by: i8) {
+    for (k, m) in rack.iter_mut().enumerate().take(i) {
+        let mut at = k + 1;
+        for b in &mut m.branches[..m.kind.branches()] {
+            let end = at + *b as usize;
+            if (at..end).contains(&i) {
+                *b = b.saturating_add_signed(by);
+                break;
+            }
+            at = end;
+        }
     }
 }
 
@@ -844,6 +889,24 @@ mod tests {
         for (x, y) in a.channels.iter().flatten().zip(b.channels.iter().flatten()) {
             assert!((x - y).abs() < 1e-4);
         }
+    }
+
+    #[test]
+    fn splitters_keep_count() {
+        let mut p = Patch::default();
+        let split = p.add_fx(0, FxKind::SplitLH);
+        let ids: Vec<u32> = [FxKind::Eq, FxKind::Reverb, FxKind::Delay, FxKind::Chorus].into_iter().map(|k| p.add_fx(0, k)).collect();
+        p.module_mut(split).unwrap().branches = [2, 1, 0];
+        p.modulate(Src::lfo(0), Dest::Fx { uid: ids[1], param: 0 }, 10.0);
+        // the last one joins the low branch, between the first two
+        p.move_fx(ids[3], 2);
+        assert_eq!(p.module(split).unwrap().branches, [3, 1, 0]);
+        assert_eq!(p.racks[0].iter().map(|m| m.uid).collect::<Vec<_>>(), [split, ids[0], ids[3], ids[1], ids[2]]);
+        p.remove_fx(ids[1]);
+        assert_eq!(p.module(split).unwrap().branches, [2, 1, 0]);
+        assert!(!p.slots[0].used(), "nothing aims at an effect that is gone");
+        p.remove_fx(ids[2]);
+        assert_eq!(p.module(split).unwrap().branches, [2, 0, 0]);
     }
 
     #[test]

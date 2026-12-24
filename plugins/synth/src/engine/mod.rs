@@ -632,6 +632,27 @@ impl Synth {
         }
     }
 
+    /// Knob positions after modulation: every target of the program, then
+    /// how far each effect target is moved.
+    pub fn show_moves(&self, mut param: impl FnMut(usize, f32), mut fx: impl FnMut(usize, f32)) {
+        for (k, i) in self.program.targets.iter().enumerate() {
+            param(k, spec::specs()[*i].norm(self.global_values[*i]));
+        }
+        for k in 0..self.program.fx_targets.len() {
+            fx(k, self.fx_moves[k]);
+        }
+    }
+
+    /// The newest note's frequency.
+    pub fn pitch_hz(&self) -> f32 {
+        let v = &self.voices[self.newest];
+        if v.active {
+            440.0 * 2f32.powf((v.pitch() - 69.0) / 12.0)
+        } else {
+            0.0
+        }
+    }
+
     /// True while anything can still be heard coming.
     pub fn is_sounding(&self) -> bool {
         self.voices.iter().any(|v| v.active)

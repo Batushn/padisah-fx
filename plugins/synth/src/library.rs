@@ -158,6 +158,16 @@ pub fn open(path: &Path) -> Result<Audio, String> {
     decode(&b).map(|(a, _)| a)
 }
 
+/// A sound file, and whether it looks like a wavetable: Serum marks its
+/// own, others are a single channel of whole 2048-sample frames.
+pub fn open_sound(path: &Path) -> Result<(Audio, bool), String> {
+    let b = std::fs::read(path).map_err(|e| e.to_string())?;
+    let (a, e) = decode(&b)?;
+    let n = a.frames();
+    let table = e.frame.is_some() || (a.channels.len() == 1 && n % FRAME == 0 && (2..=wave::MAX_FRAMES).contains(&(n / FRAME)));
+    Ok((a, table))
+}
+
 /// Cuts a file into frames: the size Serum noted in it, or 2048.
 fn frames(a: &Audio, e: &Extra) -> Vec<f32> {
     let x = a.left();
@@ -312,6 +322,27 @@ pub fn find(path: &str) -> Option<PathBuf> {
         }
     }
     None
+}
+
+/// What the Serum folders hold under `Tables`, `Noises`, `Multisamples` or
+/// `Impulses`: the folder a file sits in and its path as presets write it.
+pub fn shelf(dir: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for root in folders() {
+        let base = root.join(dir);
+        for p in scan(&root).values().flatten().filter(|p| p.starts_with(&base)) {
+            let sfz = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("sfz"));
+            if sfz != (dir == "Multisamples") {
+                continue;
+            }
+            let Ok(rel) = p.strip_prefix(&base) else { continue };
+            let group = rel.parent().and_then(|d| d.file_name()).map_or("Other".into(), |d| d.to_string_lossy().into_owned());
+            out.push((group, rel.to_string_lossy().replace('\\', "/")));
+        }
+    }
+    out.sort();
+    out.dedup();
+    out
 }
 
 // ------------------------------------------------------------------- cache

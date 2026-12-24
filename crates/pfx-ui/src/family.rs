@@ -9,6 +9,7 @@
 //! | Limiter    | navy       | Brick, a stout little wall                |
 //! | Reverb     | sky        | Puff, a cloud that echoes                 |
 //! | Delay      | mint       | Loop, a snail that repeats itself         |
+//! | Synth      | marigold   |                                           |
 
 use crate::Palette;
 
@@ -46,3 +47,6 @@ pub const MINT: Palette = Palette::new([40, 160, 118], BONE, INK);
 pub const MINT_TAPE: Palette = Palette::new([74, 146, 92], BONE, INK);
 pub const MINT_DEEP: Palette = Palette::new([24, 128, 108], BONE, INK);
 pub const MINT_DUB: Palette = Palette::new([22, 104, 118], BONE, INK);
+/// Synth: marigold, printed in ink instead of bone, with red for whatever
+/// moves.
+pub const MARIGOLD: Palette = Palette::new([244, 182, 50], INK, [190, 38, 30]);
