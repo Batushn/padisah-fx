@@ -53,12 +53,13 @@ Plugins that sound as good as the expensive ones and are a joy to look at.
 | **Padisah Compressor** | grape | Squeeze, a squishy accordion | beta |
 | **Padisah EQ** | teal | Trill, a songbird with a tuning-fork tail | beta |
 | **Padisah Limiter** | navy | Brick, a stout little wall | beta |
+| **Padisah Synth** | marigold | on its way | new, in the next release |
 
 ### Presets
 
 <p align="center"><img src="docs/presets.png" alt="The preset list on Padisah Compressor" width="640"></p>
 
-Every plugin comes with 8 to 14 factory presets, grouped by what they're
+Every effect comes with 8 to 14 factory presets, grouped by what they're
 for (Vocals, Drums, Mix bus, Creative and so on). The picker sits at the
 top of each poster:
 
@@ -74,6 +75,72 @@ top of each poster:
 
 Presets set parameters through the host like a knob move, so loading one
 can be undone and automated.
+
+## Padisah Synth
+
+<p align="center"><img src="docs/synth.png" alt="Padisah Synth" width="900"></p>
+
+A synthesizer with everything on one poster: three oscillators, two
+filters, four envelopes, ten LFOs, eight macros, a 64-line matrix, an
+arpeggiator and three effect racks. **Drop a Serum 2 preset on it and it
+plays.**
+
+- **Five kinds of oscillator**, each with up to 16 unison voices and two
+  warps:
+  - **Wavetable**: 39 tables of its own, or any WAV, FLAC or AIFF.
+  - **Sample**, **Multisample** (ten built-in instruments, or an SFZ),
+    **Granular** and **Spectral**.
+- **Spectral** takes a recording apart into its partials, so you can hold
+  one moment for as long as you like, scan it at any speed without changing
+  its pitch, cut it with a curve you draw, or vocode it with another
+  oscillator.
+- **Over 90 warps**: sync, bend, mirror, remap curves you draw, phase
+  and frequency modulation from any other source, wave shapers, and 26 that
+  work on the spectrum. The menu shows the ones that suit the oscillator.
+  Jumps and corners are rounded off between the samples, so they don't rasp
+  up high.
+- **Over 100 filter types**, from ladders and steep slopes to combs, vowels
+  and phasers.
+- **Drag to modulate.** Pull any source onto any knob, the effects' knobs
+  too. The red arc shows how far it goes, and the Matrix page lists it all,
+  with curves, a second source to scale by, and rise and fall.
+- **Effects**: sixteen kinds, plus the six Padisah effects themselves with
+  their presets, in a main rack and two send buses, in any order.
+- **60 presets** made for it, each with named macros. A click hears one, the
+  arrow keys walk through them.
+- **MPE**, glide, legato, per-note randomness and undo for everything.
+
+<p align="center"><img src="docs/synth-pages.webp" alt="The Effects, Matrix, Play and Browse pages" width="900"></p>
+
+### Serum 2 presets
+
+Drop a `.SerumPreset` on the window, open it from **Browse**, or copy the
+file and press Ctrl+V. Every oscillator, filter, envelope, LFO shape,
+matrix line, macro, arpeggiator pattern and effect the preset stores is
+carried over. What has no counterpart is listed under "Plays differently
+here".
+
+- **Tables and samples.** A preset only *names* the factory tables and
+  recordings it plays; they stay in Serum's own folder. If you own Serum 2,
+  press **Show me Serum's folder** once and the synth uses them where they
+  are. Without that folder a close relative steps in, the oscillator says
+  "stand-in", and the sound is similar, not the same.
+- The engine is this project's own, so expect a close match, not a
+  bit-exact one.
+- Serum 1 presets (`.fxp`) aren't read. Load and save them in Serum 2 first.
+- On Linux, some DAWs don't pass drops on to a plugin's window. Browse and
+  Ctrl+V work everywhere.
+
+This project isn't connected to Xfer Records. Serum is their trademark, and
+none of their presets, tables or samples are included here.
+
+Measured (`cargo run -p lab --release --bin synth`):
+- In tune within 0.2 cents from A0 to C8.
+- Below 20 kHz a plain saw's aliasing is -73 dB or lower. Synced, it is
+  -83 dB at C3 and -68 dB at C7.
+- The filters fall 6, 12, 18 and 24 dB an octave as their names say.
+- Half of the presets need less than 10% of one core for a four-note
+  chord with all their effects.
 
 ## Padisah Reverb
 
@@ -389,6 +456,7 @@ cargo xtask bundle padisah-delay --release
 cargo xtask bundle padisah-compressor --release
 cargo xtask bundle padisah-eq --release
 cargo xtask bundle padisah-limiter --release
+cargo xtask bundle padisah-synth --release
 
 # standalone apps, handy for trying things out
 cargo run -p padisah-reverb --features standalone --release
@@ -400,6 +468,7 @@ cargo run -p lab --release --bin delay     # delay: timing, loop colour, runaway
 cargo run -p lab --release --bin compressor # compressor: static curve, timing, colour, CPU
 cargo run -p lab --release --bin eq        # eq: drawn vs heard, slopes, dynamics, colour, CPU
 cargo run -p lab --release --bin limiter   # limiter: ceiling, true peak, loudness, CPU
+cargo run -p lab --release --bin synth     # synth: tuning, aliasing, filter slopes, CPU
 cargo run -p lab --release --bin puff      # mascot poses as SVG (also pep, loop, squeeze, trill, brick)
 ```
 
@@ -428,6 +497,8 @@ plugins/delay      dsp.rs (no deps), snail.rs (the mascot), the plugin and edito
 plugins/compressor dsp.rs (no deps), squeeze.rs (the mascot), the plugin and editor
 plugins/eq         dsp.rs (no deps), trill.rs (the mascot), spectrum.rs, the plugin and editor
 plugins/limiter    dsp.rs (no deps, with the loudness meter), brick.rs (the mascot), the plugin and editor
+plugins/synth      engine/ (the sound), serum/ (reading its presets), fx/, presets.txt, the plugin and editor
+vendor             baseview and egui-baseview, changed to take dropped files
 tools/lab          offline measurements and mascot sheets
 xtask              bundler (NIH-plug)
 ```
@@ -443,6 +514,7 @@ xtask              bundler (NIH-plug)
       console and vintage curves, analyser
 - [x] Limiter and Brick: clean, punch and loud, true peak, loudness meter
 - [x] Presets: factory sets for every plugin, your own saved as files
+- [x] Synth: wavetables, samples, grains and spectra, opens Serum 2 presets
 - [ ] Signed release builds
 - [ ] Fixes for the remaining `clap-validator` state tests (an upstream
       NIH-plug issue: 40 of 44 pass)
