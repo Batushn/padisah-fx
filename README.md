@@ -467,7 +467,9 @@ cargo xtask bundle padisah-synth --release
 # standalone apps, handy for trying things out
 cargo run -p padisah-reverb --features standalone --release
 
-cargo test --workspace --release
+# two runs: every plugin exports the same entry points, and the synth contains the effects
+cargo test --release --workspace --exclude padisah-synth --exclude lab
+cargo test --release -p padisah-synth -p lab
 cargo run -p lab --release                 # saturator: harmonics, aliasing, CPU
 cargo run -p lab --release --bin reverb    # reverb: decay, density, stereo, CPU
 cargo run -p lab --release --bin delay     # delay: timing, loop colour, runaway, wow, CPU

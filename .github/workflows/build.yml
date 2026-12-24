@@ -33,7 +33,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Test
-        run: cargo test --workspace --release
+        # the synth has the effects inside it, so the two can't be built in one
+        # go: every plugin exports the same entry points
+        run: |
+          cargo test --release --workspace --exclude padisah-synth --exclude lab
+          cargo test --release -p padisah-synth -p lab
       - name: Bundle
         run: |
           cargo xtask bundle padisah-saturator --release
