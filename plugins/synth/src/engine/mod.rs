@@ -106,6 +106,8 @@ pub struct Synth {
     rng: u32,
     peak: [f32; 2],
     volume: f32,
+    /// What the output rests on, taken off below 3 Hz.
+    rest: [f32; 2],
 }
 
 impl Synth {
@@ -150,6 +152,7 @@ impl Synth {
             rng: 0x2545_f491,
             peak: [0.0; 2],
             volume,
+            rest: [0.0; 2],
         }
     }
 
@@ -430,6 +433,7 @@ impl Synth {
         self.down.iter_mut().flatten().for_each(|d| d.reset());
         self.silent = [u32::MAX / 2; 4];
         self.last_pitch = None;
+        self.rest = [0.0; 2];
         self.global_sources = [0.0; Src::COUNT];
     }
 
@@ -594,10 +598,17 @@ impl Synth {
         let [mut x, mut y] = out[MAIN];
         fx::run_rack(&mut self.program, 0, &tick, &self.fx_moves, &mut self.fx_values, &mut x[..n], &mut y[..n]);
         let aim = v[g::VOLUME].max(0.0).powf(1.5);
+        // lopsided drives and combs leave an offset behind, which only eats
+        // headroom and clicks when notes end
+        let slow = std::f32::consts::TAU * 3.0 / self.rate;
         for i in 0..n {
             let g0 = self.volume + (aim - self.volume) * (i + 1) as f32 / n as f32;
-            for (o, (a, b)) in [(&mut l[i], (x[i], out[DIRECT][0][i])), (&mut r[i], (y[i], out[DIRECT][1][i]))] {
-                let s = (a + b * v[g::DIRECT]) * g0;
+            for (c, (o, (a, b))) in [(&mut l[i], (x[i], out[DIRECT][0][i])), (&mut r[i], (y[i], out[DIRECT][1][i]))].into_iter().enumerate() {
+                let s = a + b * v[g::DIRECT];
+                if s.is_finite() {
+                    self.rest[c] += (s - self.rest[c]) * slow;
+                }
+                let s = (s - self.rest[c]) * g0;
                 // far beyond full scale something has gone wrong: spare the ears
                 *o = if s.is_finite() { s.clamp(-8.0, 8.0) } else { 0.0 };
             }

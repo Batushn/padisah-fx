@@ -257,39 +257,6 @@ impl Kit<'_> {
     }
 }
 
-/// Ready-made LFO shapes.
-pub fn shapes() -> Vec<(&'static str, Curve)> {
-    let steps = |n: usize, f: &dyn Fn(usize) -> f32| {
-        let mut p = Vec::new();
-        for i in 0..n {
-            let y = f(i);
-            p.push((i as f32 / n as f32, y));
-            p.push(((i + 1) as f32 / n as f32, y));
-        }
-        Curve::new(&p)
-    };
-    let curved = |list: &[(f32, f32, f32)]| Curve { points: list.iter().map(|(x, y, bend)| Point { x: *x, y: *y, bend: *bend }).collect() };
-    vec![
-        ("Triangle", Curve::triangle()),
-        ("Sine", {
-            // a quarter at a time, eased
-            let n = 16;
-            Curve::new(&(0..=n).map(|i| (i as f32 / n as f32, 0.5 - 0.5 * (std::f32::consts::TAU * i as f32 / n as f32).cos())).collect::<Vec<_>>())
-        }),
-        ("Saw up", Curve::line()),
-        ("Saw down", Curve::new(&[(0.0, 1.0), (1.0, 0.0)])),
-        ("Square", Curve::new(&[(0.0, 1.0), (0.5, 1.0), (0.5, 0.0), (1.0, 0.0)])),
-        ("Pluck", curved(&[(0.0, 1.0, 0.28), (1.0, 0.0, 0.0)])),
-        ("Swell", curved(&[(0.0, 0.0, -0.28), (1.0, 1.0, 0.0)])),
-        ("Sidechain", curved(&[(0.0, 0.0, 0.05), (0.12, 0.05, 0.12), (0.8, 1.0, 0.0), (1.0, 1.0, 0.0)])),
-        ("Gate", Curve::new(&[(0.0, 1.0), (0.25, 1.0), (0.25, 0.0), (0.5, 0.0), (0.5, 1.0), (0.625, 1.0), (0.625, 0.0), (0.75, 0.0), (0.75, 1.0), (0.875, 1.0), (0.875, 0.0), (1.0, 0.0)])),
-        ("Stairs", steps(8, &|i| i as f32 / 7.0)),
-        ("Steps", steps(8, &|i| [0.9, 0.3, 0.65, 0.1, 1.0, 0.45, 0.75, 0.2][i])),
-        ("Wobble", curved(&[(0.0, 0.0, 0.1), (0.17, 1.0, -0.1), (0.34, 0.0, 0.1), (0.5, 1.0, -0.1), (0.75, 0.0, 0.1), (1.0, 1.0, 0.0)])),
-        ("Talk", curved(&[(0.0, 0.1, 0.2), (0.15, 0.85, 0.05), (0.4, 0.35, -0.1), (0.62, 1.0, 0.1), (1.0, 0.1, 0.0)])),
-    ]
-}
-
 /// The look of a wave in a small box, for lists and headers.
 pub fn wave(p: &egui::Painter, rect: Rect, pts: &[f32], w: f32, col: egui::Color32) {
     let n = pts.len().max(2) - 1;

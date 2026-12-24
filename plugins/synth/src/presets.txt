@@ -1,0 +1,928 @@
+The presets that come with Padisah FX Synth. presets.rs says how to read this.
+
+# Bass
+
+= Rubber Sub: A round sub that keeps its shape on small speakers.
+a: wave Sub 808, pos 90, oct -1, to Main, level -4 dB, rand 0, phase 0
+b: wave Drive Sine, pos 150, level -22 dB, to Main, rand 0, phase 0
+all: volume -7.3 dB, mono, legato, glide 45 ms, amp 70%
+env1: attack 2 ms, decay 900 ms, sustain -4 dB, release 90 ms
+env2: attack 0 ms, decay 60 ms, sustain -inf dB, release 40 ms
+mod: Env 2 > a_coarse 9
+mod: Velocity > amp 30
+macro: Bite 25 > b_level 45, b_pos 30
+macro: Growl 0 > a_pos 60, p_saturator.drive 25
+fx: p_saturator Tape Bass, drive 6 dB, mix 60%
+
+= Reese Wall: Saws drifting against each other, wide on top and solid below.
+a: wave Wide Reese, pos 60, oct -1, unison 7, detune 0.16, blend 80, width 90, level -9 dB
+b: wave Fading Saw, pos 110, oct -1, unison 5, detune 0.22, width 100, level -13 dB, to Filter
+sub: shape Sine, oct -1, level -7 dB, to Direct
+f1: kind MG Low 24, cutoff 700 Hz, reso 12, drive 25
+lfo1: rate 0.13 Hz, shape Sine, mode Free
+lfo2: rate 0.31 Hz, shape Triangle, mode Free
+all: volume -10.0 dB, mono, legato, glide 70 ms
+env1: attack 6 ms, sustain 0 dB, release 160 ms
+mod: LFO 1 > a_pos 60 both, f1_cutoff 7 both
+mod: LFO 2 > b_fine 6 both, phaser.freq 20
+macro: Open 20 > f1_cutoff 45
+macro: Move 30 > phaser.mix 70
+macro: Dirt 20 > distortion.drive 60
+fx: distortion, mode Soft clip, drive 25, mix 70
+fx: phaser, rate 0.09, depth 40, feed 35, poles 6, mix 25
+fx: eq, type1 Pass, freq1 110 Hz, freq2 3500 Hz, gain2 2 dB
+
+= Growl Machine: Vowels through heavy drive. Play it with the wheel.
+a: wave Growl, pos 40, oct -1, unison 3, detune 0.1, width 70, level -5 dB
+b: wave FM Growl, pos 60, oct -1, level -11 dB, to Filter
+sub: shape Sine, oct -1, level -8 dB, to Direct
+f1: kind Formant 2, cutoff 600 Hz, reso 35, mix 60, drive 30
+lfo1: beat 1/4, shape Talk, triplet Off
+all: volume -15.2 dB, mono, legato, glide 60 ms
+env1: attack 3 ms, release 80 ms
+mod: LFO 1 > a_pos 55, b_pos 40, f1_cutoff 28, f1_var 40
+mod: Mod wheel > lfo1_rate 14, distortion.drive 30
+macro: Mouth 35 > a_pos 45, f1_var 50
+macro: Grind 40 > distortion.drive 50, compressor.mix 60
+fx: distortion, mode Stomp box, drive 35, mix 85
+fx: compressor, multi On, thresh 40%, ratio 60%, gain 6 dB, mix 50
+fx: eq, type1 Pass, freq1 120 Hz, type2 Shelf, freq2 5000 Hz, gain2 -3 dB
+
+= Acid Line: One saw, one squelchy filter and a slide between tied notes.
+a: wave Default Shapes, pos 0, oct -1, level -5 dB
+f1: kind Acid ladder, cutoff 260 Hz, reso 78, drive 45
+all: mono, legato, glide 60 ms, amp 70%
+env1: attack 1 ms, decay 700 ms, sustain -6 dB, release 40 ms
+env2: attack 0 ms, decay 220 ms, sustain -inf dB, release 60 ms
+mod: Env 2 > f1_cutoff 34
+mod: Velocity > f1_cutoff 14, amp 30
+macro: Squelch 30 > f1_cutoff 40, f1_reso 15
+macro: Decay 25 > env2_decay 35
+macro: Echo 20 > p_delay.mix 60
+fx: distortion, mode Diode 1, drive 38, mix 80
+fx: p_delay Dotted Ping-Pong, mix 0%
+
+= FM Knock: A hard, woody bass from two sines.
+a: wave Default Shapes, pos 32, oct -1, warp1 Linear FM (next osc), amt1 8%, rand 0, to Main, level -4 dB
+b: wave Default Shapes, pos 32, oct 0, level -60 dB, rand 0, to None
+all: volume -3.4 dB, mono, amp 65%
+env1: attack 0.5 ms, decay 600 ms, sustain -9 dB, release 70 ms
+env2: attack 0 ms, decay 130 ms, sustain -inf dB, release 40 ms, curve_d 80
+mod: Env 2 > a_amt1 42
+mod: Velocity > a_amt1 14, amp 35
+macro: Metal 20 > a_amt1 45, b_semi 30
+macro: Length 40 > env2_decay 30, env1_decay 25
+fx: p_saturator Tape Bass, drive 5 dB
+fx: p_compressor Bass Control
+
+= Talking Bass: It says something on every note.
+a: wave Talk, pos 0, oct -1, level -4 dB, unison 2, detune 0.06, width 60
+sub: shape Triangle, oct -1, level -12 dB, to Main
+f1: kind Low 12, cutoff 3500 Hz, reso 8, drive 20
+lfo1: beat 1/2, shape Swell, mode Envelope
+all: volume -5.8 dB, mono, glide 40 ms
+env1: attack 4 ms, release 90 ms
+mod: LFO 1 > a_pos 78
+mod: Velocity > lfo1_rate 10
+macro: Word 0 > a_pos 70
+macro: Speed 30 > lfo1_rate 25
+macro: Drive 30 > distortion.drive 60
+fx: distortion, mode Tube, drive 25, mix 90
+fx: p_reverb Small Room, mix 10%
+
+= Long 808: The boom that carries the track, with a knock in front.
+a: wave Sub 808, pos 60, oct -1, rand 0, phase 0, to Main, level -2 dB
+noise: kind White, level -34 dB, oneshot On
+all: volume -8.3 dB, mono, legato, glide 90 ms, amp 80%
+env1: attack 0.5 ms, decay 3.2 s, sustain -inf dB, release 350 ms, curve_d 58
+env2: attack 0 ms, decay 70 ms, sustain -inf dB, release 60 ms, curve_d 85
+env3: attack 0 ms, decay 12 ms, sustain -inf dB, release 10 ms
+mod: Env 2 > a_coarse 16
+mod: Env 3 > noise_level 20
+mod: Velocity > amp 20
+macro: Boom 60 > env1_decay 25
+macro: Crunch 15 > p_saturator.drive 45, a_pos 40
+macro: Knock 30 > env2_decay 15, noise_level 20
+fx: p_saturator 808 Growl, drive 6 dB, mix 50%
+fx: p_limiter Brickwall Safety
+
+= Wobble School: The filter opens and shuts in time. The wheel makes it faster.
+a: wave Default Shapes, pos 0, oct -1, unison 3, detune 0.12, width 60, level -7 dB
+b: wave Fading Square, pos 30, oct -1, level -9 dB, to Filter
+sub: shape Sine, oct -1, level -9 dB, to Direct
+f1: kind MG Low 24, cutoff 130 Hz, reso 32, drive 40
+lfo1: beat 1/4, shape Sine
+all: volume -13.4 dB, mono, legato, glide 40 ms
+env1: attack 3 ms, release 70 ms
+mod: LFO 1 > f1_cutoff 52, a_pos 20
+mod: Mod wheel > lfo1_rate 21
+macro: Rate 0 > lfo1_rate 21
+macro: Depth 40 > f1_cutoff 22, f1_reso 20
+macro: Dirt 30 > distortion.drive 55
+fx: distortion, mode Hard clip, drive 22, mix 75
+fx: compressor, multi On, thresh 45%, ratio 55%, gain 4 dB, mix 45
+
+= Round Pluck: A soft finger on a thick string.
+a: wave Soft Saw, pos 120, oct -1, level -5 dB
+b: wave Basic Shapes, pos 85, oct -1, fine 5, level -9 dB, to Filter
+f1: kind MG Low 18, cutoff 180 Hz, reso 14, drive 15, track On
+all: volume -14.2 dB, poly 4, amp 60%
+env1: attack 1 ms, decay 1.1 s, sustain -inf dB, release 120 ms
+env2: attack 0 ms, decay 260 ms, sustain -inf dB, release 90 ms
+mod: Env 2 > f1_cutoff 30
+mod: Velocity > f1_cutoff 14, amp 40
+macro: Finger 30 > f1_cutoff 30, f1_reso 20
+macro: Ring 30 > env1_decay 20, env2_decay 25
+macro: Room 15 > p_reverb.mix 50
+fx: chorus, rate 0.35, depth 8, mix 22
+fx: p_reverb Small Room, mix 6%
+
+# Lead
+
+= Hyper Saw: Nine saws a side. Chords or a line, both work.
+all: volume -14.8 dB
+a: wave Default Shapes, pos 0, unison 9, detune 0.2, blend 85, width 100, mode Super, level -8 dB
+b: wave Default Shapes, pos 0, oct 1, unison 7, detune 0.24, width 100, mode Super, level -14 dB, to Filter
+f1: kind High 12, cutoff 160 Hz, reso 5
+env1: attack 3 ms, release 260 ms
+macro: Detune 35 > a_detune 40, b_detune 40
+macro: Air 40 > b_level 30, eq.gain2 15
+macro: Space 35 > p_reverb.mix 60, delay.mix 30
+macro: Pump 0 > utility.level -45
+fx: hyper, rate 30, detune 22, voices 4, dim_mix 25, mix 30
+fx: eq, type2 Shelf, freq2 6000 Hz, gain2 2 dB
+fx: utility, hpf 90 Hz
+fx: delay, mode Ping-pong, left 0.05 s, right 0.05 s, feed 30, mix 12
+fx: p_reverb Vocal Plate, decay 2.6 s, mix 18%
+
+= Soft Solo: A hollow voice that slides from note to note.
+a: wave Hollow, pos 90, level -5 dB
+b: wave Basic Shapes, pos 60, fine 6, level -14 dB, to Filter
+f1: kind MG Low 12, cutoff 1.6 kHz, reso 8, track On
+lfo1: rate 5.2 Hz, shape Sine, delay 350 ms, rise 700 ms
+all: volume -9.4 dB, mono, legato, glide 85 ms, amp 80%
+env1: attack 25 ms, decay 1.5 s, sustain -3 dB, release 260 ms
+mod: LFO 1 > a_fine 9 both, b_fine 9 both, amp 5 both
+mod: Mod wheel > f1_cutoff 25
+mod: Velocity > amp 20, f1_cutoff 8
+macro: Breath 20 > noise_level 40
+macro: Bright 30 > f1_cutoff 30, a_pos 40
+macro: Echo 35 > p_delay.mix 50, p_reverb.mix 40
+noise: sample Breath, level -45 dB, to Main
+fx: chorus, rate 0.5, depth 6, mix 25
+fx: p_delay Tape Echo, mix 12%
+fx: p_reverb Big Hall, mix 14%
+
+= Sync Scream: A tearing sync sweep for solos over the top of everything.
+a: wave Default Shapes, pos 0, warp1 Sync, amt1 25%, unison 2, detune 0.08, width 60, level -6 dB
+b: wave Default Shapes, pos 0, warp1 Sync, amt1 15%, fine -7, level -9 dB, to Filter
+f1: kind MG Low 12, cutoff 7 kHz, reso 10, drive 30
+env1: attack 2 ms, release 150 ms
+env2: attack 0 ms, decay 700 ms, sustain -10 dB, release 200 ms
+lfo1: rate 5.6 Hz, shape Triangle, delay 300 ms, rise 500 ms
+all: volume -15.7 dB, mono, legato, glide 55 ms
+mod: Env 2 > a_amt1 45, b_amt1 50
+mod: Mod wheel > a_amt1 25
+mod: LFO 1 > a_fine 10 both, b_fine 10 both
+macro: Tear 30 > a_amt1 40, b_amt1 40
+macro: Fuzz 30 > distortion.drive 60
+macro: Echo 30 > delay.mix 60
+fx: distortion, mode Overdrive, drive 35, mix 70
+fx: delay, mode Ping-pong, left 0.05 s, right 0.09 s, feed 35, mix 10
+fx: p_reverb 80s Snare Plate, mix 12%
+
+= Chip Hero: Pulse waves with a quick octave trill on the attack.
+a: wave Chip, pos 60, level -5 dB, rand 0, to Main
+b: wave Chip, pos 200, oct 1, level -16 dB, to Main
+lfo1: rate 6 Hz, shape Sine, delay 220 ms, rise 200 ms
+lfo2: rate 14 Hz, shape Square, mode Envelope
+all: volume -10.4 dB, mono, glide 12 ms
+env1: attack 0.5 ms, decay 400 ms, sustain -5 dB, release 60 ms
+mod: LFO 2 > a_coarse 9.37
+mod: LFO 1 > a_fine 14 both, b_fine 14 both
+macro: Width 20 > a_pos 60
+macro: Crush 20 > distortion.drive 50
+macro: Echo 25 > delay.mix 60
+fx: distortion, mode Downsample, drive 10, mix 60
+fx: delay, left 0.05 s, right 0.05 s, feed 35, mix 10, bw 4
+
+= Festival Stack: Fifths and octaves in one key. Hold a single note.
+a: wave Default Shapes, pos 0, unison 12, detune 0.17, stack 12+7 (1x), width 100, level -8 dB
+b: wave Saw to Square, pos 128, oct -1, unison 4, detune 0.12, width 50, level -13 dB, to Filter
+noise: kind White, level -40 dB
+f1: kind MG Low 12, cutoff 5 kHz, reso 8, drive 20
+all: volume -18.4 dB, poly 4, glide 40 ms
+env1: attack 4 ms, decay 1.2 s, sustain -2 dB, release 300 ms
+env2: attack 0 ms, decay 350 ms, sustain -8 dB, release 200 ms
+mod: Env 2 > f1_cutoff 14
+macro: Open 50 > f1_cutoff 28
+macro: Sizzle 25 > noise_level 45, distortion.drive 35
+macro: Space 40 > p_reverb.mix 55, delay.mix 30
+fx: distortion, mode Soft sat, drive 20, mix 60
+fx: compressor, multi On, thresh 45%, ratio 55%, gain 4 dB, mix 40
+fx: delay, mode Ping-pong, left 0.05 s, right 0.05 s, feed 30, mix 12
+fx: p_reverb Big Hall, lowcut 280, mix 16%
+
+= Glass Whistle: Thin, sweet and a little out of breath.
+a: wave Default Shapes, pos 32, oct 1, level -5 dB, to Main
+b: wave Harmonics, pos 16, oct 1, level -20 dB, to Main
+noise: sample Breath, track On, level -28 dB, to Filter
+f1: kind Band 12, cutoff 2.4 kHz, reso 45, track On
+lfo1: rate 4.8 Hz, shape Sine, delay 250 ms, rise 600 ms
+all: volume -12.6 dB, mono, legato, glide 110 ms
+env1: attack 40 ms, sustain 0 dB, release 320 ms
+env2: attack 0 ms, decay 120 ms, sustain -inf dB
+mod: LFO 1 > a_fine 12 both, b_fine 12 both
+mod: Env 2 > noise_level 25, a_fine -20
+macro: Breath 40 > noise_level 40
+macro: Glass 20 > b_level 45, b_pos 20
+macro: Far 40 > p_reverb.mix 60
+fx: p_delay Vocal Throw, mix 14%
+fx: p_reverb Cathedral, mix 20%
+
+# Pad
+
+= Slow Sunrise: Opens over four bars and stays warm underneath.
+all: volume -9.8 dB
+a: wave Fading Saw, pos 70, unison 7, detune 0.17, width 100, level -10 dB
+b: wave Strings, pos 90, oct -1, unison 5, detune 0.14, width 90, level -13 dB, to Filter
+c: wave Hum, pos 60, oct 1, unison 3, detune 0.12, level -20 dB, to Filter
+f1: kind MG Low 12, cutoff 420 Hz, reso 10
+env1: attack 900 ms, sustain 0 dB, release 2.2 s
+lfo1: beat 4 bar, shape Swell, mode Envelope
+lfo2: rate 0.17 Hz, shape Sine, mode Free
+mod: LFO 1 > f1_cutoff 34, c_level 30
+mod: LFO 2 > a_pos 12 both, b_pos 15 both
+macro: Light 25 > f1_cutoff 35, c_level 20
+macro: Drift 30 > a_detune 25, b_detune 25, rand_detune 20
+macro: Distance 45 > p_reverb.mix 50
+fx: chorus, rate 0.22, depth 12, mix 35
+fx: p_reverb Big Hall, decay 5 s, mix 22%
+
+= Warm Blanket: Two mellow oscillators and nothing sharp.
+a: wave Soft Saw, pos 60, unison 5, detune 0.13, width 90, level -8 dB
+b: wave Basic Shapes, pos 88, oct -1, unison 3, detune 0.09, width 60, level -10 dB, to Filter
+noise: sample Analog Pink, level -44 dB, to Main
+f1: kind MG Low 24, cutoff 900 Hz, reso 6, drive 12
+env1: attack 420 ms, decay 3 s, sustain -3 dB, release 1.4 s
+lfo1: rate 0.23 Hz, shape Sine, mode Free
+all: volume -12.2 dB, amp 80%, rand_cutoff 15, rand_pan 20
+mod: LFO 1 > f1_cutoff 5 both
+mod: Velocity > f1_cutoff 10, amp 20
+macro: Wool 40 > f1_cutoff 28
+macro: Tape 30 > p_saturator.drive 25, chorus.mix 40
+macro: Room 40 > p_reverb.mix 50
+fx: p_saturator Warm Glue, mix 80%
+fx: chorus, rate 0.3, depth 10, mix 28
+fx: p_reverb Vintage Chamber, decay 3 s, mix 18%
+
+= Glass Air: High partials that shimmer above a quiet body.
+all: volume -12.2 dB
+a: wave Bells, pos 70, unison 5, detune 0.08, width 100, level -13 dB, to Main
+b: wave Hollow, pos 40, unison 3, detune 0.1, width 80, level -10 dB
+c: wave Random Partials, pos 20, oct 1, unison 4, detune 0.1, width 100, level -26 dB, to Main
+f1: kind Low 12, cutoff 1.8 kHz, reso 5
+env1: attack 650 ms, sustain 0 dB, release 2.6 s
+lfo1: rate 0.11 Hz, shape Triangle, mode Free
+lfo2: rate 0.19 Hz, shape Sine, mode Free
+mod: LFO 1 > a_pos 30, c_pos 60
+mod: LFO 2 > c_level 14 both, a_pan 25 both, b_pan -25 both
+macro: Ice 30 > c_level 40, a_level 14
+macro: Body 40 > f1_cutoff 28
+macro: Shimmer 40 > p_reverb.shimmer 60, p_reverb.mix 25
+fx: p_delay Crystal Shimmer, mix 14%
+fx: p_reverb Ambient Cloud, decay 8 s, mix 30%
+
+= Choir in the Hall: Voices far back in a stone room.
+a: set Choir, level -4 dB, unison 2, detune 0.12, width 100, to Filter
+b: wave Hum, pos 110, unison 6, detune 0.14, width 100, level -15 dB, to Filter
+f1: kind Low 12, cutoff 3.2 kHz, reso 4
+env1: attack 260 ms, sustain 0 dB, release 1.3 s
+lfo1: rate 4.4 Hz, shape Sine, delay 600 ms, rise 1 s
+all: volume -6.1 dB, rand_pan 35, rand_detune 12
+mod: LFO 1 > a_fine 5 both, b_fine 7 both
+mod: Mod wheel > f1_cutoff 20, b_level 25
+macro: Vowel 40 > b_pos 60
+macro: Closer 40 > f1_cutoff 25, p_reverb.predelay -20
+macro: Hall 45 > p_reverb.mix 50
+fx: p_reverb Cathedral, decay 5.5 s, mix 24%
+
+= Dark Water: Low, slow and never quite still.
+all: volume -4.5 dB
+a: wave Wide Reese, pos 40, oct -1, unison 5, detune 0.12, width 90, level -10 dB
+b: wave Static, pos 0, oct -2, unison 2, detune 0.1, level -24 dB, to Filter
+sub: shape Sine, oct -1, level -14 dB, to Main
+f1: kind Morph L/B/H 12, cutoff 380 Hz, reso 28, var 10
+env1: attack 1.2 s, sustain 0 dB, release 2.8 s
+lfo1: kind Lorenz, rate 0.4 Hz, mode Free
+lfo2: rate 0.07 Hz, shape Sine, mode Free
+mod: LFO 1 > f1_cutoff 14 both, f1_var 30
+mod: LFO 2 > a_pos 50, b_pos 70
+macro: Depth 30 > f1_cutoff 30
+macro: Current 40 > phaser.mix 60, f1_reso 25
+macro: Fog 40 > p_reverb.mix 45
+fx: phaser, rate 0.06, depth 60, feed 45, poles 8, mix 25
+fx: p_reverb Dub Space, decay 7 s, mix 26%
+
+= Motion Strings: A synthetic section that breathes with the tempo.
+all: volume -5.5 dB
+a: wave Strings, pos 60, unison 6, detune 0.15, width 100, level -10 dB
+b: wave Strings, pos 160, oct 1, unison 4, detune 0.13, width 100, level -17 dB, to Filter
+f1: kind MG Low 12, cutoff 1.5 kHz, reso 9
+f2: kind High 6, cutoff 140 Hz
+env1: attack 180 ms, decay 2 s, sustain -2 dB, release 850 ms
+lfo1: beat 1/2, shape Sine, mode Free
+lfo2: beat 1 bar, shape Triangle, mode Free
+f1: to Filter
+mod: LFO 1 > f1_cutoff 12 by Macro 1
+mod: LFO 2 > a_pos 25, b_pos 35
+mod: Velocity > f1_cutoff 10
+macro: Breathe 60 > f1_reso 8
+macro: Rosin 35 > f1_cutoff 30, b_level 20
+macro: Hall 35 > p_reverb.mix 50
+fx: chorus, rate 0.45, depth 9, mix 38
+fx: p_reverb Big Hall, mix 18%
+
+= Shimmer Field: Every chord grows an octave of light.
+all: volume -11.2 dB
+a: wave Soft Saw, pos 30, unison 5, detune 0.14, width 100, level -11 dB
+b: wave Default Shapes, pos 32, oct 1, unison 3, detune 0.06, width 70, level -13 dB, to Main
+f1: kind MG Low 12, cutoff 1.2 kHz, reso 6
+env1: attack 380 ms, sustain 0 dB, release 2 s
+lfo1: rate 0.14 Hz, shape Sine, mode Free
+mod: LFO 1 > f1_cutoff 9 both, b_level 10 both
+macro: Light 45 > p_reverb.shimmer 60
+macro: Tone 35 > f1_cutoff 32
+macro: Wet 45 > p_reverb.mix 50
+fx: p_reverb Shimmer Pad, decay 10 s, shimmer 25%, mix 30%
+
+= Lofi Haze: A tired tape machine playing a chord from memory.
+all: volume -12.4 dB
+a: wave Fading Saw, pos 120, unison 4, detune 0.14, width 80, level -8 dB
+b: wave Tines, pos 60, oct 1, level -15 dB, to Filter
+noise: sample Vinyl, level -30 dB, to Main
+f1: kind MG Low 12, cutoff 1.1 kHz, reso 10, drive 25
+env1: attack 70 ms, decay 2.5 s, sustain -5 dB, release 900 ms
+lfo1: rate 0.6 Hz, shape Sine, mode Free, mono On
+lfo2: kind Random S&H, rate 3 Hz, smooth 80, mode Free, mono On
+mod: LFO 1 > a_fine 9 both, b_fine 9 both
+mod: LFO 2 > a_fine 5 both, b_fine 5 both, amp 4 both
+macro: Age 40 > noise_level 35, p_saturator.drive 25
+macro: Cloth 40 > f1_cutoff 30
+macro: Room 30 > p_reverb.mix 50
+fx: p_saturator Lo-fi Keys, drive 8 dB
+fx: p_reverb Vintage Chamber, mix 16%
+
+# Keys
+
+= Tine Piano: The stage piano with the soft bark when you dig in.
+a: wave Default Shapes, pos 32, warp1 Linear FM (next osc), amt1 3%, rand 0, to Main, level -4 dB
+b: wave Default Shapes, pos 32, rand 0, level -60 dB, to None
+c: wave Bells, pos 90, oct 1, rand 0, level -60 dB, to Main
+all: volume -6.4 dB, poly 12, amp 45%
+env1: attack 1 ms, decay 3.4 s, sustain -inf dB, release 220 ms
+env2: attack 0 ms, decay 900 ms, sustain -inf dB, release 150 ms
+env3: attack 0 ms, decay 260 ms, sustain -inf dB, release 100 ms
+lfo1: rate 4.6 Hz, shape Sine, mode Free, mono On
+mod: Env 2 > a_amt1 11 by Velocity
+mod: Env 3 > c_level 30
+mod: Velocity > amp 55, a_amt1 4
+mod: LFO 1 > utility.balance 60 both by Macro 2
+macro: Bark 30 > a_amt1 14
+macro: Tremolo 25 > chorus.mix 0
+macro: Room 25 > p_reverb.mix 50
+fx: utility
+fx: chorus, rate 0.6, depth 6, mix 22
+fx: p_saturator Analog Sheen, drive 3 dB
+fx: p_reverb Small Room, mix 9%
+
+= House Organ: The one with the click, straight from a warehouse.
+a: wave Organ, pos 90, rand 0, level -6 dB, to Main
+b: wave Default Shapes, pos 32, oct -1, rand 0, level -9 dB, to Main
+noise: kind White, level -46 dB, oneshot On, to Main
+all: volume -9.4 dB, poly 10
+env1: attack 0.5 ms, decay 500 ms, sustain -4 dB, release 50 ms
+env2: attack 0 ms, decay 25 ms, sustain -inf dB, release 10 ms
+env3: attack 0 ms, decay 180 ms, sustain -inf dB, release 60 ms
+mod: Env 2 > noise_level 32
+mod: Env 3 > a_pos 35
+macro: Drawbars 30 > a_pos 55
+macro: Rotor 30 > chorus.mix 60, phaser.mix 30
+macro: Room 20 > p_reverb.mix 50
+fx: distortion, mode Tube, drive 14, mix 70
+fx: chorus, rate 5.8, depth 1.5, delay1 3, mix 15
+fx: phaser, rate 0.8, depth 20, feed 10, mix 0
+fx: p_reverb Drum Room, mix 9%
+
+= Dusty Keys: Electric piano off an old record.
+a: set Electric Piano, level -2 dB, to Filter
+noise: sample Vinyl, level -26 dB, to Main
+f1: kind MG Low 12, cutoff 2.2 kHz, reso 8, drive 20
+lfo1: rate 0.8 Hz, shape Sine, mode Free, mono On
+lfo2: kind Random S&H, rate 2.2 Hz, smooth 85, mode Free, mono On
+all: volume -11.0 dB, poly 12, amp 55%
+env1: attack 1 ms, sustain 0 dB, release 200 ms
+mod: LFO 1 > a_fine 8 both
+mod: LFO 2 > a_fine 5 both
+mod: Velocity > amp 45, f1_cutoff 12
+macro: Dust 40 > noise_level 40
+macro: Warble 30 > lfo1_rate 6, chorus.mix 30
+macro: Cloth 50 > f1_cutoff 25
+fx: p_saturator Lo-fi Keys, drive 9 dB, mix 70%
+fx: chorus, rate 0.4, depth 7, mix 18
+fx: p_reverb Vintage Chamber, mix 12%
+
+= Grand Room: A piano with the lid up and the door open.
+a: set Piano, level -1 dB, to Main
+all: volume -6.9 dB, poly 20, amp 40%, rand_pan 8
+env1: attack 0.5 ms, sustain 0 dB, release 240 ms
+mod: Velocity > amp 60
+mod: Velocity > eq.gain2 14
+macro: Bright 45 > eq.gain2 25
+macro: Felt 0 > eq.gain2 -45, eq.gain1 8
+macro: Room 40 > p_reverb.mix 40
+fx: eq, type2 Shelf, freq2 3000 Hz, gain2 -4 dB, freq1 200 Hz
+fx: p_reverb Big Hall, decay 2.2 s, size 50%, mix 9%
+
+= Clav Bite: Short, nasal and made for sixteenths.
+a: wave Pulse Width, pos 190, rand 0, level -4 dB
+b: wave Pulse Width, pos 225, oct 1, rand 0, level -13 dB, to Filter
+f1: kind Band 12, cutoff 900 Hz, reso 25, track On, drive 20, mix 80
+all: volume -3.8 dB, poly 8, amp 50%
+env1: attack 0.5 ms, decay 900 ms, sustain -inf dB, release 35 ms
+env2: attack 0 ms, decay 170 ms, sustain -inf dB, release 40 ms
+mod: Env 2 > f1_cutoff 24 by Velocity
+mod: Velocity > amp 50
+macro: Wah 35 > f1_cutoff 25, f1_reso 20
+macro: Pickup 30 > a_pos -40, b_level 15
+macro: Phase 20 > phaser.mix 70
+fx: distortion, mode Tube, drive 22, mix 80
+fx: phaser, rate 0.35, depth 45, feed 30, mix 10
+fx: p_compressor Snare Snap, mix 60%
+
+= Neon Digital: Bright eighties keys, half bell and half string.
+a: wave FM Seven, pos 50, level -9 dB, unison 2, detune 0.07, width 90, to Main
+b: wave Tines, pos 200, level -6 dB, to Main
+c: wave Strings, pos 80, unison 4, detune 0.13, width 100, level -20 dB, to Main
+all: poly 12, amp 50%
+env1: attack 1 ms, decay 2.8 s, sustain -14 dB, release 420 ms
+env2: attack 0 ms, decay 500 ms, sustain -inf dB, release 200 ms
+mod: Env 2 > a_pos 45 by Velocity
+mod: Velocity > amp 50
+macro: Glass 30 > a_level 25, a_pos 25
+macro: Strings 30 > c_level 50
+macro: Chorus 45 > chorus.mix 45
+fx: chorus, rate 0.55, depth 9, mix 22
+fx: delay, mode Ping-pong, left 0.05 s, right 0.05 s, feed 22, mix 8
+fx: p_reverb 80s Snare Plate, decay 2.2 s, mix 16%
+
+# Pluck
+
+= Saw Pluck: The trance pluck. Turn up Length for the break.
+a: wave Default Shapes, pos 0, unison 7, detune 0.17, width 100, level -8 dB
+b: wave Default Shapes, pos 0, oct 1, unison 5, detune 0.17, width 100, level -14 dB, to Filter
+f1: kind MG Low 24, cutoff 240 Hz, reso 14
+all: volume -4.7 dB, poly 10, amp 70%
+env1: attack 0.5 ms, decay 700 ms, sustain -inf dB, release 280 ms
+env2: attack 0 ms, decay 230 ms, sustain -inf dB, release 200 ms, curve_d 72
+mod: Env 2 > f1_cutoff 48
+mod: Velocity > f1_cutoff 10, amp 30
+macro: Length 20 > env1_decay 28, env2_decay 28
+macro: Open 25 > f1_cutoff 35
+macro: Space 40 > delay.mix 40, p_reverb.mix 45
+fx: utility, hpf 90 Hz
+fx: delay, mode Ping-pong, left 0.05 s, right 0.09 s, feed 38, mix 12
+fx: p_reverb Big Hall, lowcut 300, mix 14%
+
+= Thumb Piano: Metal tongues over a wooden box.
+a: wave Default Shapes, pos 32, rand 0, level -4 dB, to Main
+b: wave Harmonics, pos 38, rand 0, level -14 dB, to Main
+noise: sample Room, level -36 dB, oneshot On, to Main
+all: volume -12.7 dB, poly 12, amp 45%
+env1: attack 0.5 ms, decay 1.3 s, sustain -inf dB, release 500 ms
+env2: attack 0 ms, decay 110 ms, sustain -inf dB, release 60 ms
+env3: attack 0 ms, decay 20 ms, sustain -inf dB, release 20 ms
+mod: Env 2 > b_level 35
+mod: Env 3 > noise_level 45, a_coarse 4
+mod: Velocity > amp 55, b_level 10
+macro: Buzz 15 > distortion.mix 70
+macro: Tongue 30 > b_level 30, env2_decay 15
+macro: Far 30 > p_reverb.mix 50, p_delay.mix 30
+fx: distortion, mode Zero-square, drive 12, mix 0
+fx: p_delay Slapback, mix 10%
+fx: p_reverb Small Room, decay 1.4 s, mix 16%
+
+= Water Drops: Little sine drips that fall into a pond.
+a: wave Default Shapes, pos 32, oct 1, rand 0, level -4 dB, to Main
+all: volume -8.1 dB, poly 12, amp 60%, rand_pan 70
+env1: attack 1 ms, decay 260 ms, sustain -inf dB, release 200 ms
+env2: attack 0 ms, decay 90 ms, sustain -inf dB, release 60 ms, curve_d 30
+mod: Env 2 > a_coarse -14
+mod: Random 1 > env2_decay 6, a_fine 12 both
+mod: Velocity > amp 40
+macro: Depth 40 > env1_decay 15, a_coarse -3
+macro: Pond 45 > p_reverb.mix 50
+macro: Ripples 40 > p_delay.mix 40, p_delay.feedback 25
+fx: p_delay Scatter Glitch, mix 16%
+fx: p_reverb Ambient Cloud, decay 5 s, mix 26%
+
+= Muted Wire: A plucked string made of noise and a tuned comb.
+noise: kind White, level -8 dB, oneshot On, to Filter
+f1: kind Comb low +, cutoff 262 Hz, reso 94, track On, var 60
+a: wave Pluck, pos 120, level -14 dB, rand 0
+all: volume -22.5 dB, poly 8, amp 55%
+env1: attack 0.5 ms, decay 2.4 s, sustain -inf dB, release 350 ms
+env2: attack 0 ms, decay 14 ms, sustain -inf dB, release 10 ms
+mod: Env 2 > noise_level 30
+mod: Velocity > amp 45, f1_var 20
+macro: Damp 40 > f1_var -45
+macro: Pick 40 > a_level 30
+macro: Room 30 > p_reverb.mix 50
+fx: eq, type1 Shelf, freq1 180 Hz, gain1 3 dB, type2 Shelf, freq2 4000 Hz, gain2 2 dB
+fx: chorus, rate 0.3, depth 5, mix 16
+fx: p_reverb Small Room, mix 12%
+
+= Pizz Section: Short strings, a little loose, as people are.
+a: set Pizzicato, level 0 dB, unison 2, detune 0.08, width 90, to Main
+all: volume -10.4 dB, poly 12, amp 50%, rand_pan 30, rand_detune 8, rand_env 10
+env1: attack 0.5 ms, sustain 0 dB, release 260 ms
+mod: Velocity > amp 50
+macro: Bite 30 > eq.gain2 25
+macro: Echo 0 > p_delay.mix 60
+macro: Hall 40 > p_reverb.mix 45
+fx: eq, type2 Peak, freq2 2600 Hz, gain2 0 dB, level 6 dB
+fx: p_delay Dotted Ping-Pong, mix 0%
+fx: p_reverb Big Hall, decay 2.6 s, mix 16%
+
+= Bit Harp: A harp in an arcade.
+a: wave Pluck, pos 60, rand 0, level -5 dB, to Main
+b: wave Chip, pos 120, oct 1, rand 0, level -17 dB, to Main
+all: volume -9.4 dB, poly 12, amp 60%, rand_pan 35
+env1: attack 0.5 ms, decay 950 ms, sustain -inf dB, release 400 ms
+env2: attack 0 ms, decay 300 ms, sustain -inf dB, release 200 ms
+mod: Env 2 > a_pos -20, b_level 12
+mod: Velocity > amp 40
+macro: Bits 25 > distortion.drive 45, distortion.mix 60
+macro: Sparkle 30 > b_level 35
+macro: Echo 40 > delay.mix 45
+fx: distortion, mode Downsample, drive 14, mix 25
+fx: delay, mode Ping-pong, left 0.05 s, right 0.05 s, feed 42, mix 14
+fx: p_reverb Vocal Plate, mix 12%
+
+# Brass & strings
+
+= Brass Stab: A tight section that hits and gets out.
+a: wave Default Shapes, pos 0, unison 5, detune 0.11, width 70, level -7 dB
+b: wave Fading Saw, pos 60, oct -1, unison 2, detune 0.08, level -11 dB, to Filter
+f1: kind MG Low 24, cutoff 330 Hz, reso 12, drive 25
+all: poly 8, amp 65%, rand_env 8
+env1: attack 6 ms, decay 420 ms, sustain -8 dB, release 90 ms
+env2: attack 22 ms, decay 260 ms, sustain -12 dB, release 90 ms
+env3: attack 0 ms, decay 60 ms, sustain -inf dB
+mod: Env 2 > f1_cutoff 40
+mod: Env 3 > a_coarse -1, b_coarse -1
+mod: Velocity > f1_cutoff 12, amp 35
+macro: Blare 30 > f1_cutoff 30, distortion.drive 25
+macro: Fall 0 > env1_decay 20, env2_decay 20
+macro: Room 25 > p_reverb.mix 50
+fx: distortion, mode Tape sat, drive 22, mix 70
+fx: p_compressor Drum Bus Glue
+fx: p_reverb Drum Room, mix 12%
+
+= Analog Brass: Slow swells from the film with the flying cars.
+a: wave Default Shapes, pos 0, unison 2, detune 0.09, width 80, level -7 dB
+b: wave Default Shapes, pos 0, fine 7, unison 2, detune 0.09, width 80, level -8 dB, to Filter
+sub: shape Triangle, oct -1, level -15 dB, to Filter
+f1: kind MG Low 24, cutoff 300 Hz, reso 10, drive 20
+lfo1: rate 4.9 Hz, shape Sine, delay 700 ms, rise 900 ms
+all: volume -20.3 dB, poly 8, amp 75%, rand_cutoff 8
+env1: attack 90 ms, decay 2 s, sustain -2 dB, release 700 ms
+env2: attack 480 ms, decay 2.4 s, sustain -9 dB, release 700 ms, curve_a 60
+mod: Env 2 > f1_cutoff 36
+mod: Aftertouch > f1_cutoff 20
+mod: Velocity > f1_cutoff 10, amp 25
+mod: LFO 1 > a_fine 5 both, b_fine 5 both
+macro: Swell 40 > f1_cutoff 25
+macro: Slow 30 > env2_attack 16, env1_attack 14
+macro: City 50 > p_reverb.mix 50
+fx: chorus, rate 0.35, depth 8, mix 26
+fx: p_reverb Cathedral, decay 6 s, mix 24%
+
+= String Machine: The seventies ensemble box, phaser and all.
+a: wave Strings, pos 40, unison 4, detune 0.12, width 100, level -8 dB
+b: wave Strings, pos 100, oct 1, unison 3, detune 0.1, width 100, level -13 dB, to Filter
+f1: kind High 6, cutoff 260 Hz
+f2: kind Low 12, cutoff 5 kHz
+all: volume -5.0 dB, poly 12, amp 80%
+env1: attack 120 ms, sustain 0 dB, release 750 ms
+mod: Mod wheel > phaser.mix 60
+mod: Velocity > amp 15
+macro: Phaser 45 > phaser.mix 70
+macro: Octave 40 > b_level 30
+macro: Bright 40 > eq.gain2 25
+fx: chorus, rate 0.7, depth 12, delay1 6, delay2 9, mix 50
+fx: phaser, rate 0.16, depth 55, feed 50, poles 4, freq 700 Hz, mix 20
+fx: eq, type1 Pass, freq1 180 Hz, type2 Shelf, freq2 4500 Hz, gain2 -3 dB
+fx: p_reverb Vintage Chamber, mix 14%
+
+= Full Section: Bowed strings close to the players.
+a: set Strings, level -2 dB, unison 2, detune 0.1, width 100, to Filter
+b: wave Strings, pos 70, unison 5, detune 0.15, width 100, level -24 dB, to Filter
+f1: kind Low 12, cutoff 5.5 kHz, reso 3
+all: volume -3.6 dB, poly 12, amp 60%, rand_pan 25, rand_detune 8
+env1: attack 110 ms, sustain 0 dB, release 480 ms
+lfo1: rate 5.1 Hz, shape Sine, delay 400 ms, rise 800 ms
+mod: LFO 1 > a_fine 5 both
+mod: Velocity > amp 40, f1_cutoff 8
+mod: Mod wheel > amp 20
+macro: Attack 25 > env1_attack 22
+macro: Thickness 35 > b_level 45
+macro: Hall 40 > p_reverb.mix 45
+fx: p_reverb Big Hall, mix 16%
+
+# Bells
+
+= Crystal Bell: A struck glass with a long, clean tail.
+a: wave Bells, pos 200, rand 0, level -6 dB, to Main
+b: wave Default Shapes, pos 32, coarse 19.02, rand 0, level -12 dB, to Main
+c: wave Default Shapes, pos 32, coarse 33.7, rand 0, level -20 dB, to Main
+all: volume -14.0 dB, poly 14, amp 45%, rand_pan 25
+env1: attack 0.5 ms, decay 4.2 s, sustain -inf dB, release 1.6 s
+env2: attack 0 ms, decay 800 ms, sustain -inf dB, release 700 ms
+mod: Env 2 > c_level 30, b_level 15
+mod: Velocity > amp 55, a_pos 10
+macro: Crack 30 > c_level 40, b_level 15
+macro: Shimmer 25 > p_reverb.shimmer 50
+macro: Sky 45 > p_reverb.mix 50
+fx: chorus, rate 0.2, depth 4, mix 16
+fx: p_reverb Shimmer Pad, decay 6 s, shimmer 10%, mix 20%
+
+= Music Box: Found in a drawer, still winds up.
+a: wave Default Shapes, pos 32, oct 1, rand 0, level -5 dB, to Main
+b: wave Harmonics, pos 45, oct 1, rand 0, level -18 dB, to Main
+noise: kind Geiger, level -44 dB, to Main
+all: volume -10.5 dB, poly 12, amp 50%, rand_detune 9, rand_pan 25
+env1: attack 0.5 ms, decay 1.7 s, sustain -inf dB, release 900 ms
+env2: attack 0 ms, decay 160 ms, sustain -inf dB, release 100 ms
+lfo1: rate 0.9 Hz, shape Sine, mode Free, mono On
+mod: Env 2 > b_level 30
+mod: LFO 1 > a_fine 4 both, b_fine 4 both
+mod: Velocity > amp 50
+macro: Wear 30 > lfo1_rate 4, noise_level 25, p_saturator.drive 15
+macro: Pins 30 > b_level 30
+macro: Drawer 35 > p_reverb.mix 50
+fx: p_saturator Lo-fi Keys, drive 5 dB, mix 50%
+fx: p_reverb Small Room, decay 1.8 s, mix 18%
+
+= Temple: One low strike is enough for a while.
+a: wave Default Shapes, pos 32, oct -1, rand 0, level -6 dB, to Main
+b: wave Default Shapes, pos 32, coarse 9.3, rand 0, level -10 dB, to Main
+c: wave Random Partials, pos 100, oct -1, unison 3, detune 0.05, width 100, rand 0, level -16 dB
+f1: kind Low 12, cutoff 700 Hz, reso 5
+all: volume -16.1 dB, poly 6, amp 55%
+env1: attack 3 ms, decay 9 s, sustain -inf dB, release 5 s
+env2: attack 0 ms, decay 1.4 s, sustain -inf dB, release 1 s
+lfo1: rate 0.7 Hz, shape Sine, mode Free
+mod: Env 2 > f1_cutoff 32, c_level 14
+mod: LFO 1 > a_level 9 both, b_fine 6 both
+mod: Velocity > amp 45, f1_cutoff 10
+macro: Metal 35 > c_level 30, f1_cutoff 15
+macro: Beating 30 > b_fine 15, lfo1_rate 8
+macro: Stone 50 > p_reverb.mix 50
+fx: p_reverb Cathedral, decay 11 s, mix 28%
+
+# Arps & motion
+
+= Sixteen Steps: Hold a chord and it walks over two octaves.
+a: wave Saw to Square, pos 90, rand 0, level -5 dB
+b: wave Default Shapes, pos 0, oct -1, fine 6, level -13 dB, to Filter
+f1: kind MG Low 24, cutoff 380 Hz, reso 25, drive 15
+arp: rate 1/16, shape Up, range 1, gate 60
+lfo1: beat 2 bar, shape Triangle, mode Free, mono On
+all: volume -15.2 dB, poly 8
+env1: attack 0.5 ms, decay 300 ms, sustain -9 dB, release 90 ms
+env2: attack 0 ms, decay 130 ms, sustain -inf dB, release 80 ms
+mod: Env 2 > f1_cutoff 26
+mod: LFO 1 > f1_cutoff 24, a_pos 40
+macro: Filter 25 > f1_cutoff 40
+macro: Gate 40 > arp_gate 30, env1_decay 15
+macro: Echo 40 > p_delay.mix 45
+fx: p_delay Dotted Ping-Pong, mix 16%
+fx: p_reverb Vocal Plate, mix 12%
+
+= Night Drive: A rolling bass line under one finger.
+a: wave Default Shapes, pos 0, oct -1, unison 2, detune 0.07, width 40, level -5 dB
+b: wave Fading Square, pos 60, oct -1, level -9 dB, to Filter
+sub: shape Sine, oct -1, level -13 dB, to Main
+f1: kind MG Low 24, cutoff 210 Hz, reso 22, drive 30
+arp: rate 1/16, shape Pattern, gate 70, shift 12
+arp_notes: 0 0 1 0.9, 2 0 1 0.6, 3 0 1 0.7, 4 0 1 0.9, 6 0 1 0.6, 7 1 1 0.8, 8 0 1 0.9, 10 0 1 0.6, 11 0 1 0.7, 12 0 1 0.9, 13 1 1 0.7, 14 0 1 0.6, 15 1 1 0.8
+all: poly 4, amp 65%
+env1: attack 0.5 ms, decay 240 ms, sustain -10 dB, release 50 ms
+env2: attack 0 ms, decay 120 ms, sustain -inf dB, release 40 ms
+mod: Env 2 > f1_cutoff 30
+mod: Velocity > f1_cutoff 14, amp 35
+macro: Headlights 25 > f1_cutoff 38
+macro: Drive 30 > distortion.drive 45
+macro: Tunnel 15 > p_reverb.mix 50, p_delay.mix 35
+fx: distortion, mode Tube, drive 20, mix 80
+fx: p_delay Eighth Note, mix 6%
+fx: p_reverb Drum Room, lowcut 300, mix 5%
+
+= Trance Gate: A wide chord chopped into sixteenths.
+a: wave Default Shapes, pos 0, unison 9, detune 0.18, width 100, level -9 dB
+b: wave Strings, pos 120, oct 1, unison 4, detune 0.14, width 100, level -17 dB, to Filter
+f1: kind MG Low 12, cutoff 1.8 kHz, reso 12
+lfo1: beat 1/2, shape Gate, smooth 6, mode Free, mono On
+lfo2: beat 8 bar, shape Triangle, mode Free, mono On
+all: amp 12%
+env1: attack 20 ms, sustain 0 dB, release 350 ms
+mod: LFO 1 > amp 88
+mod: LFO 2 > f1_cutoff 25
+macro: Filter 40 > f1_cutoff 32
+macro: Gate 60 > lfo1_smooth -6
+macro: Space 45 > p_reverb.mix 45, delay.mix 30
+fx: delay, mode Ping-pong, left 0.05 s, right 0.05 s, feed 35, mix 14
+fx: p_reverb Big Hall, lowcut 300, mix 16%
+
+= Glitch Runner: Random notes from the chord, crushed on the way out.
+a: wave Crushed, pos 60, rand 0, level -6 dB
+b: wave Chip, pos 100, oct 1, rand 0, level -14 dB, to Filter
+f1: kind Band 12, cutoff 1.4 kHz, reso 30, mix 70
+arp: rate 1/16, shape Random other, range 2, gate 45, chance 86, repeats 1
+lfo1: kind Random S&H, beat 1/16, mode Free, mono On
+all: volume -0.1 dB, poly 6, rand_pan 60
+env1: attack 0.5 ms, decay 160 ms, sustain -14 dB, release 60 ms
+mod: LFO 1 > a_pos 70, f1_cutoff 30 both, distortion.drive 40
+macro: Chaos 45 > arp_repeats 25, bode.mix 40
+macro: Crush 35 > distortion.drive 40
+macro: Scatter 40 > p_delay.mix 45
+fx: distortion, mode Downsample, drive 15, mix 55
+fx: bode, shift 25, range 400 Hz, mix 0
+fx: p_delay Scatter Glitch, mix 16%
+fx: p_reverb Small Room, mix 10%
+
+= Pump House: A chord that ducks on every beat, kick or no kick.
+a: wave Default Shapes, pos 0, unison 7, detune 0.16, width 100, level -8 dB
+b: wave Organ, pos 120, level -14 dB, to Filter
+f1: kind French LP, cutoff 1.2 kHz, reso 20, var 20
+lfo1: beat 1/4, shape Sidechain, mode Free, mono On
+lfo2: beat 4 bar, shape Sine, mode Free, mono On
+all: volume -8.3 dB, amp 5%
+env1: attack 5 ms, sustain 0 dB, release 120 ms
+mod: LFO 1 > amp 95, f1_cutoff 10
+mod: LFO 2 > f1_cutoff 22
+macro: Filter 40 > f1_cutoff 35, f1_reso 15
+macro: Phase 30 > phaser.mix 60
+macro: Drive 30 > p_saturator.drive 30
+fx: phaser, rate 0.12, depth 50, feed 45, mix 12
+fx: p_saturator Warm Glue, drive 6 dB
+fx: p_reverb Drum Room, mix 9%
+
+# Voices
+
+= Robot Choir: Many throats, one circuit.
+a: wave Hum, pos 60, unison 6, detune 0.11, width 100, level -7 dB
+b: wave Buzz, pos 40, oct -1, level -17 dB, to Filter
+f1: kind Formant 1, cutoff 700 Hz, reso 40, mix 65
+lfo1: beat 1 bar, shape Sine, mode Free, mono On
+all: volume -7.8 dB, poly 8, glide 60 ms
+env1: attack 60 ms, sustain 0 dB, release 400 ms
+mod: LFO 1 > a_pos 60, f1_var 45
+mod: Mod wheel > f1_cutoff 25
+macro: Vowel 30 > f1_var 60
+macro: Machine 30 > bode.mix 60, b_level 25
+macro: Room 35 > p_reverb.mix 50
+fx: bode, shift 8, range 200 Hz, width 60, mix 0
+fx: chorus, rate 0.5, depth 9, mix 35
+fx: p_reverb Vocal Plate, mix 16%
+
+= Vocal Chop: Ooh, but only for a moment.
+a: wave Talk, pos 40, unison 3, detune 0.09, width 90, level 0 dB, to Main
+noise: sample Breath, level -38 dB, to Main
+all: volume 0.0 dB, mono, glide 45 ms, amp 70%
+lfo1: beat 1/4, shape Pluck, mode Envelope
+env1: attack 8 ms, decay 480 ms, sustain -7 dB, release 150 ms
+env2: attack 0 ms, decay 90 ms, sustain -inf dB
+mod: LFO 1 > a_pos 35
+mod: Env 2 > a_coarse -1.6
+mod: Velocity > amp 30
+mod: Mod wheel > a_pos 60
+macro: Word 20 > a_pos 60
+macro: Formant 35 > a_amt1 40
+macro: Throw 35 > p_delay.mix 50, p_reverb.mix 35
+a: warp1 Bend +/-, amt1 0%
+fx: p_compressor Vocal Upfront
+fx: p_delay Vocal Throw, mix 14%
+fx: p_reverb Vocal Plate, mix 16%
+
+# Drums & effects
+
+= Kick Maker: Tune it with the key, shape it with the knobs.
+a: wave Default Shapes, pos 32, oct -1, rand 0, phase 90, to Main, level -1 dB
+noise: kind White, level -60 dB, oneshot On, to Main
+all: volume -7.8 dB, mono, amp 100%
+env1: attack 0 ms, decay 520 ms, sustain -inf dB, release 200 ms, curve_d 62
+env2: attack 0 ms, decay 110 ms, sustain -inf dB, release 100 ms, curve_d 90
+env3: attack 0 ms, decay 9 ms, sustain -inf dB, release 9 ms
+mod: Env 2 > a_coarse 32
+mod: Env 3 > noise_level 40
+macro: Punch 40 > env2_decay 14
+macro: Tail 30 > env1_decay 22
+macro: Click 30 > noise_level 15 by Env 3
+macro: Crunch 20 > p_saturator.drive 50
+fx: p_saturator Drum Crunch, drive 6 dB, mix 50%
+fx: p_limiter Drum Bus Catch
+
+= Noise Snare: Two tones and a rush of noise, from the drum machine.
+a: wave Default Shapes, pos 64, rand 0, level -9 dB, to Main
+b: wave Default Shapes, pos 32, coarse 5.4, rand 0, level -12 dB, to Main
+noise: kind White, level -8 dB, to Filter
+f1: kind High 12, cutoff 900 Hz, reso 12
+all: volume -2.5 dB, mono, amp 90%
+env1: attack 0 ms, decay 260 ms, sustain -inf dB, release 200 ms
+env2: attack 0 ms, decay 70 ms, sustain -inf dB, release 60 ms
+mod: Env 2 > a_coarse 6, b_coarse 6, f1_cutoff 8
+mod: Velocity > noise_level 10
+macro: Snap 30 > f1_cutoff 20, noise_level 12
+macro: Length 25 > env1_decay 20
+macro: Plate 25 > p_reverb.mix 60
+fx: p_saturator Snare Bite, mix 60%
+fx: p_reverb 80s Snare Plate, mix 10%
+
+= Riser: Four bars of tension. Hold a key and count.
+a: wave Default Shapes, pos 0, unison 9, detune 0.28, width 100, level -5 dB
+noise: kind White, level -16 dB, to Filter
+f1: kind MG Low 24, cutoff 320 Hz, reso 30
+lfo1: beat 4 bar, shape Saw up, mode Envelope
+lfo2: beat 1/8, shape Square, mode Free
+all: volume -6 dB, mono, amp 70%
+env1: attack 900 ms, sustain 0 dB, release 500 ms
+mod: LFO 1 > f1_cutoff 52, a_coarse 19, noise_level 20, a_detune 25, lfo2_rate 21, p_reverb.mix 40
+mod: LFO 2 > amp 30 by LFO 1
+macro: Bars 0 > lfo1_rate 21
+macro: Pitch 30 > a_coarse 9
+macro: Panic 30 > phaser.mix 60, distortion.drive 40
+fx: distortion, mode Soft clip, drive 20, mix 60
+fx: phaser, rate 0.2, depth 60, feed 55, mix 15
+fx: p_reverb Big Hall, mix 15%
+
+= Downlifter: The same trip, back to the ground.
+a: wave Default Shapes, pos 0, unison 7, detune 0.3, width 100, oct 1, level -13 dB
+noise: kind White, level -8 dB, to Filter
+f1: kind MG Low 18, cutoff 90 Hz, reso 18
+lfo1: beat 4 bar, shape Pluck, mode Envelope
+all: volume -8.3 dB, mono, amp 90%
+env1: attack 2 ms, sustain 0 dB, release 900 ms
+mod: LFO 1 > f1_cutoff 78, a_coarse 28, amp 10
+macro: Bars 0 > lfo1_rate 21
+macro: Boom 40 > sub_level 45
+macro: Space 50 > p_reverb.mix 50
+sub: shape Sine, oct -2, level -30 dB, to Main
+fx: p_reverb Cathedral, mix 30%
+
+= Laser: Pew. Higher keys are smaller guns.
+a: wave Fold, pos 30, rand 0, level -5 dB, to Main
+all: volume -3.1 dB, mono, amp 80%
+env1: attack 0 ms, decay 420 ms, sustain -inf dB, release 200 ms
+env2: attack 0 ms, decay 330 ms, sustain -inf dB, release 200 ms, curve_d 70
+mod: Env 2 > a_coarse 40, a_pos 40
+mod: Random 1 > env2_decay 6
+macro: Length 30 > env1_decay 18, env2_decay 18
+macro: Buzz 30 > a_pos 50
+macro: Echo 40 > p_delay.mix 55
+fx: p_delay Dub Siren, feedback 60%, mix 18%
+fx: p_reverb Drum Room, mix 12%
+
+= Rain Window: Weather for the background, with a chord behind the glass.
+all: volume -12.9 dB
+noise: sample Rain, level -9 dB, to Main
+a: wave Hollow, pos 30, unison 4, detune 0.13, width 100, level -14 dB
+b: sample Choir, kind Granular, level -13 dB, density 14 Hz, grain 220 ms, r_offset 30, r_pan 80, r_pitch 0, to Filter
+f1: kind Low 12, cutoff 1.1 kHz, reso 5
+env1: attack 1.4 s, sustain 0 dB, release 2.6 s
+lfo1: rate 0.09 Hz, shape Sine, mode Free, mono On
+mod: LFO 1 > noise_level 8 both, f1_cutoff 10 both
+macro: Rain 50 > noise_level 25
+macro: Glass 35 > f1_cutoff 28
+macro: Distance 45 > p_reverb.mix 45
+fx: p_delay Reverse Swell, mix 14%
+fx: p_reverb Ambient Cloud, mix 28%
+
+= Tuning In: A radio between two stations.
+all: volume 0.0 dB
+a: sample Piano, kind Granular, level 0 dB, density 26 Hz, grain 90 ms, r_offset 60, r_dir 40, r_pan 60, to Filter
+noise: kind Pink, level -26 dB, to Filter
+c: wave Default Shapes, pos 32, oct 3, level -36 dB, to Filter
+f1: kind Band 12, cutoff 1.5 kHz, reso 25
+lfo1: kind Random S&H, rate 1.7 Hz, smooth 60, mode Free, mono On
+lfo2: rate 0.13 Hz, shape Triangle, mode Free, mono On
+env1: attack 300 ms, sustain 0 dB, release 700 ms
+mod: LFO 1 > c_coarse 14 both, noise_level 14 both, a_scan_pos 40
+mod: LFO 2 > f1_cutoff 12 both, bode.shift 30 both
+macro: Station 40 > a_level 20, noise_level -20
+macro: Dial 20 > a_scan_pos 60, c_level 25
+macro: Attic 30 > p_reverb.mix 50
+fx: bode, range 120 Hz, mix 40
+fx: p_saturator Radio Voice, drive 10 dB, output 7 dB
+fx: p_reverb Small Room, mix 12%

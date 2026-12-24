@@ -524,7 +524,7 @@ impl Kit<'_> {
         self.pick(d(l::KIND), at(x + 12.0, y + 164.0, 100.0, 24.0));
         self.word_pick(d(l::MODE), Pos2::new(x + 118.0, y + 165.0), &["Free", "Retrig", "Once"], 12.5);
         if kind == LfoKind::Normal && self.button("shapes", at(x + 262.0, y + 164.0, 58.0, 24.0), "Shapes", false) {
-            let items = curves::shapes().into_iter().map(|(n, c)| Item::new(n, move |k| k.edit(|p| p.lfos[i].curve = c.clone()))).collect();
+            let items = crate::patch::shapes().into_iter().map(|(n, c)| Item::new(n, move |k| k.edit(|p| p.lfos[i].curve = c.clone()))).collect();
             self.open_menu(at(x + 262.0, y + 164.0, 58.0, 24.0), items);
         }
         for (k, (f, label)) in [(l::RATE, "Rate"), (l::PHASE, "Phase"), (l::DELAY, "Delay"), (l::RISE, "Rise"), (l::SMOOTH, "Smooth")].into_iter().enumerate() {
