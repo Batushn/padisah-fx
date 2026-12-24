@@ -5,6 +5,7 @@
 //! glides in between. Everything here is safe on an audio thread.
 
 pub mod arp;
+pub mod edges;
 pub mod env;
 pub mod filter;
 pub mod lfo;

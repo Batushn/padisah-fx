@@ -2,13 +2,14 @@
 //! spectral) plays up to sixteen unison voices and writes a stereo block
 //! plus the mono signal other oscillators modulate with.
 
+use super::edges::{Corners, Tail};
 use super::shaper::{self, sin_turn};
 use super::MAX_BLOCK;
 use crate::names::*;
 use crate::patch::Multi;
 use crate::sample::{MultiSet, Sample};
 use crate::spec::o;
-use crate::wave::Wavetable;
+use crate::wave::{Cycle, Wavetable};
 use std::sync::Arc;
 
 pub const MAX_UNISON: usize = 16;
@@ -162,6 +163,18 @@ struct Grain {
 struct WarpState {
     svf: [f32; 2],
     last: f32,
+    /// What went into a shaper, newest first.
+    before: [f32; 3],
+}
+
+/// How one unison voice of a wavetable moved last, to find the corners
+/// between two blocks.
+#[derive(Clone, Copy, Default)]
+struct Moved {
+    step: f32,
+    /// Where the second warp was asked to read.
+    second: f32,
+    tail: Tail,
 }
 
 /// The part of a voice that belongs to one oscillator.
@@ -170,6 +183,7 @@ pub struct Osc {
     dice: [f32; MAX_UNISON],
     spread: Spread,
     warp: [[WarpState; 2]; MAX_UNISON],
+    moved: [Moved; MAX_UNISON],
     /// Position in the sample, one per layer and unison voice.
     pos: [[f64; MAX_UNISON]; 4],
     /// Playing backwards at the moment (ping-pong).
@@ -232,6 +246,7 @@ impl Osc {
             dice: [0.5; MAX_UNISON],
             spread: Spread::new(),
             warp: Default::default(),
+            moved: Default::default(),
             pos: [[0.0; MAX_UNISON]; 4],
             back: [[false; MAX_UNISON]; 4],
             ended: [[false; MAX_UNISON]; 4],
@@ -266,6 +281,7 @@ impl Osc {
         self.fresh = true;
         self.released = false;
         self.warp = Default::default();
+        self.moved = Default::default();
         let base = v[o::PHASE] / 360.0;
         let rand = v[o::RAND] / 100.0;
         for u in 0..MAX_UNISON {
@@ -373,16 +389,23 @@ impl Osc {
                 Some((c @ (CrossKind::FmExp | CrossKind::FmLinear), s)) => Some((k, c, s)),
                 _ => None,
             });
+            // how far it came since the sample before, if that changes
+            let mut by: Option<[f32; MAX_BLOCK]> = None;
             if let Some((k, c, s)) = speed {
                 let m = x.get(s);
                 let (a, b) = (amount(k, &self.was), amount(k, now));
+                let by = by.insert([0.0; MAX_BLOCK]);
+                let mut came = self.moved[u].step;
                 for i in 0..n {
                     ph[i] = p;
+                    by[i] = came;
                     let w = a + (b - a) * i as f32 * ramp;
-                    let by = if c == CrossKind::FmExp { 2f32.powf((m[i] * w * 5.0).clamp(-8.0, 8.0)) } else { (1.0 + m[i] * w * 8.0).max(0.0) };
-                    p += (step * by).min(0.49);
+                    let k = if c == CrossKind::FmExp { 2f32.powf((m[i] * w * 5.0).clamp(-8.0, 8.0)) } else { (1.0 + m[i] * w * 8.0).max(0.0) };
+                    came = (step * k).min(0.49);
+                    p += came;
                     p -= p.floor();
                 }
+                self.moved[u].step = came;
             } else {
                 for q in ph[..n].iter_mut() {
                     *q = p;
@@ -395,18 +418,33 @@ impl Osc {
             self.phase[u] = p;
 
             // warps that move the read position
-            let mut gain = [1.0f32; MAX_BLOCK];
+            let bends: [Option<Bend>; 2] = std::array::from_fn(|k| Bend::new(warps[k], amount(k, &self.was), amount(k, now), n, vars[k], &src.remap[k], x));
+            let bent = bends.iter().any(|b| b.is_some());
+            let first = ph;
+            let mut middle: Option<Bent> = None;
+            let mut gain: Option<[f32; MAX_BLOCK]> = None;
+            // how much faster than the note each sample is read
+            let mut fast: Option<[f32; MAX_BLOCK]> = None;
             let mut stretch = 1.0f32;
-            for k in 0..2 {
-                if !warps[k].is_phase() {
-                    continue;
+            for (k, bend) in bends.iter().enumerate() {
+                let Some(bend) = bend else { continue };
+                if k == 1 {
+                    middle = Some(Bent { ph, gain: gain.unwrap_or([1.0; MAX_BLOCK]), fast: fast.unwrap_or([1.0; MAX_BLOCK]) });
                 }
-                let (a, b) = (amount(k, &self.was), amount(k, now));
-                stretch *= bend_phase(warps[k], a, b, vars[k], &mut ph[..n], &mut gain[..n], &src.remap[k], x);
+                if bend.varies() {
+                    let fast = fast.get_or_insert([1.0; MAX_BLOCK]);
+                    (0..n).for_each(|i| fast[i] *= bend.slope(ph[i], i));
+                } else {
+                    stretch *= bend.speed();
+                }
+                if bend.fades() {
+                    let gain = gain.get_or_insert([1.0; MAX_BLOCK]);
+                    (0..n).for_each(|i| gain[i] *= bend.at(ph[i], i).1);
+                }
+                bend.block(&mut ph[..n]);
             }
 
             // which frame, and how far towards the next
-            let level = Wavetable::level_for(step * stretch, 0.75);
             let span = v[o::SPAN] / 100.0 * side * 128.0;
             let f0 = ((self.was.pos + span) / 256.0).clamp(0.0, 1.0) * last;
             let f1 = ((now.pos + span) / 256.0).clamp(0.0, 1.0) * last;
@@ -416,49 +454,111 @@ impl Osc {
             } else {
                 (f0.floor(), f1.floor(), 0.0, 1.0)
             };
-            let (ca, cb) = (table.cycle(level, a as usize), table.cycle(level, b as usize));
+            let (m0, m1) = if a == b { (0.0, 0.0) } else { (m0, m1) };
+            // a plain wave may fold where nobody hears it; what a warp works
+            // on may not
+            let top = if warps.iter().all(|w| matches!(w, Warp::Off | Warp::OddEven)) { 0.75 } else { 0.45 };
+            let read = Read::new(table, [a as usize, b as usize], step * stretch / top, m0, (m1 - m0) * ramp);
             let mut y = [0.0f32; MAX_BLOCK];
-            let selfpd = (0..2).find(|k| matches!(warps[*k], Warp::SelfPd | Warp::Dlm));
+            let own = (0..2).find(|k| matches!(warps[*k], Warp::SelfPd | Warp::Dlm));
             let odd = (0..2).find(|k| warps[*k] == Warp::OddEven);
-            if let Some(k) = selfpd {
-                let (w0, w1) = (amount(k, &self.was), amount(k, now));
-                let st = &mut self.warp[u][k];
-                for i in 0..n {
-                    let w = w0 + (w1 - w0) * i as f32 * ramp;
-                    // the wave bends its own reading; DLM hears itself late
-                    let m = if warps[k] == Warp::SelfPd { cb.read(ph[i]) } else { st.last };
-                    let q = ph[i] + m * w * if warps[k] == Warp::SelfPd { 0.75 } else { 0.35 };
-                    y[i] = cb.read(q - q.floor());
-                    st.last = 0.5 * (st.last + y[i]);
+            // the amount of such a warp at a sample
+            let was = self.was;
+            let w = |k: usize, i: usize| {
+                let (a, b) = (amount(k, &was), amount(k, now));
+                a + (b - a) * i as f32 * ramp
+            };
+            // the wave bends its own reading
+            let itself = |k: usize, q: f32, i: usize| {
+                let q = q + read.at(q, i) * w(k, i) * 0.75;
+                read.at(q - q.floor(), i)
+            };
+            // half a cycle away the odd harmonics are upside down
+            let parted = |k: usize, y: f32, q: f32, i: usize| {
+                let q = q + 0.5;
+                let z = read.at(q - q.floor(), i);
+                let w = w(k, i);
+                (y - z) * 0.5 * (2.0 - 2.0 * w).min(1.0) + (y + z) * 0.5 * (2.0 * w).min(1.0)
+            };
+            match (own, &fast) {
+                (Some(k), _) if warps[k] == Warp::SelfPd => (0..n).for_each(|i| y[i] = itself(k, ph[i], i)),
+                (Some(k), _) => {
+                    // DLM hears itself late
+                    let st = &mut self.warp[u][k];
+                    for i in 0..n {
+                        let q = ph[i] + st.last * w(k, i) * 0.35;
+                        y[i] = read.at(q - q.floor(), i);
+                        st.last = 0.5 * (st.last + y[i]);
+                    }
                 }
-            } else if a == b || (m0 == 1.0 && m1 == 1.0) {
-                for i in 0..n {
-                    y[i] = cb.read(ph[i]);
-                }
-            } else if m0 == 0.0 && m1 == 0.0 {
-                for i in 0..n {
-                    y[i] = ca.read(ph[i]);
-                }
-            } else {
-                for i in 0..n {
-                    let (p, q) = (ca.read(ph[i]), cb.read(ph[i]));
-                    y[i] = p + (q - p) * (m0 + (m1 - m0) * (i + 1) as f32 * ramp);
-                }
+                (None, Some(fast)) => (0..n).for_each(|i| y[i] = read.paced(ph[i], i, fast[i])),
+                (None, None) => read.block(&ph[..n], &mut y[..n]),
             }
             if let Some(k) = odd {
-                let (w0, w1) = (amount(k, &self.was), amount(k, now));
                 for i in 0..n {
-                    let w = w0 + (w1 - w0) * i as f32 * ramp;
-                    let q = ph[i] + 0.5;
-                    let z = cb.read(q - q.floor());
-                    let (o, e) = ((y[i] - z) * 0.5, (y[i] + z) * 0.5);
-                    y[i] = o * (2.0 - 2.0 * w).min(1.0) + e * (2.0 * w).min(1.0);
+                    y[i] = parted(k, y[i], ph[i], i);
                 }
             }
-            if stretch != 1.0 || warps.contains(&Warp::Flip) {
-                for i in 0..n {
-                    y[i] *= gain[i];
+            if let Some(gain) = &gain {
+                (0..n).for_each(|i| y[i] *= gain[i]);
+            }
+
+            // the corners those warps cut
+            if bent && own.is_none_or(|k| warps[k] == Warp::SelfPd) {
+                let mut corners = Corners::new();
+                // the wave where warp `k` is asked for `p`
+                let value = |k: usize, p: f32, i: usize| {
+                    let (mut q, mut g, mut f) = (p - p.floor(), 1.0, 1.0);
+                    if let (1, Some(m)) = (k, &middle) {
+                        (g, f) = (m.gain[i], m.fast[i]);
+                    }
+                    for bend in bends[k..].iter().flatten() {
+                        if bend.varies() {
+                            f *= bend.slope(q, i);
+                        }
+                        let (to, by) = bend.at(q, i);
+                        q = to;
+                        g *= by;
+                    }
+                    let y = match own {
+                        Some(k) => itself(k, q, i),
+                        None if fast.is_some() => read.paced(q, i, f),
+                        None => read.at(q, i),
+                    };
+                    g * odd.map_or(y, |k| parted(k, y, q, i))
+                };
+                // `d` samples before sample `i` the read position, moving by
+                // `step` a sample, was at `p`
+                let mut corner = |k: usize, p: f32, step: f32, d: f32, i: usize| {
+                    const NEAR: f32 = 0.1;
+                    let e = 1e-6f32.copysign(step);
+                    let (b1, b0) = (value(k, p - step * NEAR, i), value(k, p - e, i));
+                    let (a0, a1) = (value(k, p + e, i), value(k, p + step * NEAR, i));
+                    corners.add(i, d, a0 - b0, (a1 - a0 - b0 + b1) / NEAR);
+                };
+                let mut cut = 0u32;
+                if let Some(bend) = &bends[0] {
+                    bend.corners(&first[..n], step, by.as_ref(), |p, step, d, i| {
+                        cut |= 1 << i;
+                        corner(0, p, step, d, i);
+                    });
                 }
+                if let (Some(bend), Some(m)) = (&bends[1], &middle) {
+                    let mut last = if self.fresh { m.ph[0] } else { self.moved[u].second };
+                    for i in 0..n {
+                        let step = m.ph[i] - last;
+                        let step = step - step.round();
+                        last = m.ph[i];
+                        // where the first warp cut, both have been seen to
+                        if cut >> i & 1 == 0 && step != 0.0 {
+                            bend.crossed(last, step, i, |p, step, d| corner(1, p, step, d, i));
+                        }
+                    }
+                    self.moved[u].second = last;
+                }
+                self.moved[u].tail.round(&mut y[..n], &corners);
+            } else {
+                self.moved[u].tail.wait(&mut y[..n]);
             }
 
             // warps that shape the wave
@@ -732,132 +832,303 @@ pub fn grain_window(w: GrainWindow, x: f32, shape: f32, skew: f32) -> f32 {
     }
 }
 
-/// Moves the read positions of a block. `a` to `b` is the amount across it.
-/// Returns how much faster than the note the wave may now be read.
-#[allow(clippy::too_many_arguments)]
-fn bend_phase(w: Warp, a: f32, b: f32, var: f32, ph: &mut [f32], gain: &mut [f32], remap: &[f32], x: &Cross) -> f32 {
-    let n = ph.len();
-    let d = (b - a) / n as f32;
-    let at = |i: usize| a + d * (i + 1) as f32;
-    // both ways around the middle of the knob
-    let two = |v: f32| 2f32.powf((v - 0.5) * 7.0);
-    let one = |v: f32| 2f32.powf(v * 4.5);
-    match w {
-        Warp::Sync => {
-            let (r0, r1) = (16f32.powf(a), 16f32.powf(b));
-            for i in 0..n {
-                let r = r0 + (r1 - r0) * (i + 1) as f32 / n as f32;
-                let p = ph[i];
-                if var > 0.0 && p > 1.0 - var {
-                    // a soft reset: the end of the cycle fades out
-                    let t = (1.0 - p) / var;
-                    gain[i] *= t * t * (3.0 - 2.0 * t);
+/// What the second warp gets from the first.
+struct Bent {
+    ph: [f32; MAX_BLOCK],
+    gain: [f32; MAX_BLOCK],
+    fast: [f32; MAX_BLOCK],
+}
+
+/// Two neighbouring frames, and the way from one to the other in a block.
+struct Read<'a> {
+    table: &'a Wavetable,
+    frames: [usize; 2],
+    /// Cycles per sample against the most a harmonic may have.
+    pace: f32,
+    a: Cycle<'a>,
+    b: Cycle<'a>,
+    from: f32,
+    by: f32,
+}
+
+impl<'a> Read<'a> {
+    fn new(table: &'a Wavetable, frames: [usize; 2], pace: f32, from: f32, by: f32) -> Self {
+        let level = Wavetable::level_for(pace, 1.0);
+        Self { table, frames, pace, a: table.cycle(level, frames[0]), b: table.cycle(level, frames[1]), from, by }
+    }
+
+    #[inline(always)]
+    fn mix(&self, i: usize) -> f32 {
+        self.from + self.by * (i + 1) as f32
+    }
+
+    #[inline(always)]
+    fn at(&self, q: f32, i: usize) -> f32 {
+        let (p, q) = (self.a.read(q), self.b.read(q));
+        p + (q - p) * self.mix(i)
+    }
+
+    /// Read `fast` times as fast here: with the harmonics that allows, and
+    /// no steps between one set of harmonics and the next.
+    #[inline]
+    fn paced(&self, q: f32, i: usize, fast: f32) -> f32 {
+        let (l, t) = Wavetable::between_levels(self.pace * fast);
+        let one = |l: usize| {
+            let a = self.table.cycle(l, self.frames[0]).read(q);
+            let m = self.mix(i);
+            if m == 0.0 {
+                a
+            } else {
+                a + (self.table.cycle(l, self.frames[1]).read(q) - a) * m
+            }
+        };
+        let a = one(l);
+        a + (one(l + 1) - a) * t
+    }
+
+    fn block(&self, ph: &[f32], y: &mut [f32]) {
+        if self.by == 0.0 && (self.from == 0.0 || self.from == 1.0) {
+            let c = if self.from == 0.0 { self.a } else { self.b };
+            y.iter_mut().zip(ph).for_each(|(y, q)| *y = c.read(*q));
+        } else {
+            y.iter_mut().zip(ph).enumerate().for_each(|(i, (y, q))| *y = self.at(*q, i));
+        }
+    }
+}
+
+/// A warp that moves the read position, over one block.
+struct Bend<'a> {
+    w: Warp,
+    /// What the knob means to the warp, before the block and at its end.
+    c0: f32,
+    c1: f32,
+    ramp: f32,
+    var: f32,
+    map: &'a [f32],
+    /// The signal it is modulated with.
+    m: Option<&'a [f32; MAX_BLOCK]>,
+}
+
+impl<'a> Bend<'a> {
+    fn new(w: Warp, a: f32, b: f32, n: usize, var: f32, map: &'a [f32], x: &'a Cross) -> Option<Self> {
+        use Warp::*;
+        let m = w.cross().map(|(_, s)| x.get(s));
+        let c = |v: f32| {
+            Some(match w {
+                Sync => 16f32.powf(v),
+                BendPos | AsymPos => 2f32.powf(4.5 * v),
+                BendNeg | AsymNeg => 2f32.powf(-4.5 * v),
+                // both ways around the middle of the knob
+                BendBoth | AsymBoth | Mirror => 2f32.powf((v - 0.5) * 7.0),
+                Pwm => 1.0 - 0.97 * v,
+                Quantize => 2f32.powf(8.0 - 7.0 * v),
+                Flip | Remap1 | Remap2 | Remap3 | Remap4 => v,
+                _ => match w.cross()?.0 {
+                    CrossKind::Fm => 2.0 * v.powf(1.3),
+                    CrossKind::Pd => v,
+                    _ => return None,
+                },
+            })
+        };
+        Some(Self { w, c0: c(a)?, c1: c(b)?, ramp: 1.0 / n as f32, var, map, m })
+    }
+
+    /// How much faster than the note it reads, if that is one speed.
+    fn speed(&self) -> f32 {
+        use Warp::*;
+        let c = self.c1;
+        match self.w {
+            Sync => c.max(self.c0),
+            Pwm => 1.0 / c.min(self.c0),
+            Quantize | Flip => 1.0,
+            _ => 1.0 + 3.0 * c,
+        }
+    }
+
+    /// Whether it reads parts of a cycle faster than others.
+    fn varies(&self) -> bool {
+        use Warp::*;
+        matches!(self.w, BendPos | BendNeg | BendBoth | AsymPos | AsymNeg | AsymBoth | Mirror | Remap1 | Remap2 | Remap3 | Remap4)
+    }
+
+    /// How fast it reads at `p`.
+    #[inline]
+    fn slope(&self, p: f32, i: usize) -> f32 {
+        let c = self.c(i);
+        let bias = |t: f32| {
+            let d = t + c * (1.0 - t);
+            c / (d * d)
+        };
+        let half = if p < 0.5 { 2.0 * p } else { 2.0 - 2.0 * p };
+        let map = |q: f32| {
+            let k = ((q * 256.0) as usize).min(255);
+            (self.map[k + 1] - self.map[k]) * 256.0
+        };
+        let towards = |s: f32| (1.0 + (s - 1.0) * c).abs();
+        match self.w {
+            Warp::BendPos | Warp::BendNeg | Warp::BendBoth => bias(half),
+            Warp::AsymPos | Warp::AsymNeg | Warp::AsymBoth => bias(p),
+            Warp::Mirror => 2.0 * bias(half),
+            Warp::Remap1 => towards(map(p)),
+            Warp::Remap2 => towards(map(half)),
+            Warp::Remap4 => towards(map((p * 4.0).fract())),
+            // half a cosine
+            _ => towards(1.571 * sin_turn(p * 0.5)),
+        }
+    }
+
+    /// Whether it changes the level as well.
+    fn fades(&self) -> bool {
+        self.w == Warp::Flip || self.w == Warp::Sync && self.var > 0.0
+    }
+
+    #[inline(always)]
+    fn c(&self, i: usize) -> f32 {
+        self.c0 + (self.c1 - self.c0) * (i + 1) as f32 * self.ramp
+    }
+
+    /// Where to read instead of `p` at sample `i`, and how loud.
+    #[inline(always)]
+    fn at(&self, p: f32, i: usize) -> (f32, f32) {
+        self.of(self.w, p, i)
+    }
+
+    #[inline(always)]
+    fn of(&self, w: Warp, p: f32, i: usize) -> (f32, f32) {
+        let c = self.c(i);
+        let map = |p: f32| {
+            let q = p.clamp(0.0, 1.0) * 256.0;
+            let k = (q as usize).min(255);
+            self.map[k] + (self.map[k + 1] - self.map[k]) * (q - k as f32)
+        };
+        let towards = |y: f32| (p + (y - p) * c).clamp(0.0, 0.99999);
+        let q = match w {
+            Warp::Sync => {
+                let q = p * c;
+                // a soft reset: the end of the cycle fades out
+                let t = ((1.0 - p) / self.var.max(1e-9)).min(1.0);
+                return (q - q.floor(), t * t * (3.0 - 2.0 * t));
+            }
+            Warp::BendPos | Warp::BendNeg | Warp::BendBoth => {
+                if p < 0.5 {
+                    0.5 * bias(2.0 * p, c)
+                } else {
+                    1.0 - 0.5 * bias(2.0 - 2.0 * p, c)
                 }
-                let q = p * r;
-                ph[i] = q - q.floor();
             }
-            r0.max(r1)
-        }
-        Warp::BendPos | Warp::BendNeg | Warp::BendBoth => {
-            let c = |v: f32| match w {
-                Warp::BendPos => one(v),
-                Warp::BendNeg => 1.0 / one(v),
-                _ => two(v),
+            Warp::AsymPos | Warp::AsymNeg | Warp::AsymBoth => bias(p, c),
+            Warp::Pwm => (p / c).min(0.99999),
+            Warp::Flip => return (p, if p >= 1.0 - c { -1.0 } else { 1.0 }),
+            Warp::Mirror => bias(if p < 0.5 { 2.0 * p } else { 2.0 - 2.0 * p }, c).min(0.99999),
+            Warp::Remap1 => towards(map(p)),
+            Warp::Remap2 => towards(if p < 0.5 { 0.5 * map(2.0 * p) } else { 1.0 - 0.5 * map(2.0 - 2.0 * p) }),
+            Warp::Remap3 => towards(0.5 - 0.5 * sin_turn(p * 0.5 + 0.25)),
+            Warp::Remap4 => {
+                let q = p * 4.0;
+                towards((q.floor() + map(q - q.floor())) * 0.25)
+            }
+            // the finest steps are none at all
+            Warp::Quantize if c > 255.9 => p,
+            Warp::Quantize => (p * c).floor() / c,
+            _ => {
+                let q = p + self.m.map_or(0.0, |m| m[i]) * c;
+                q - q.floor()
+            }
+        };
+        (q, 1.0)
+    }
+
+    fn block(&self, ph: &mut [f32]) {
+        // a loop of its own for every warp
+        macro_rules! each {
+            ($($w:ident)*) => {
+                match self.w {
+                    $(Warp::$w => ph.iter_mut().enumerate().for_each(|(i, p)| *p = self.of(Warp::$w, *p, i).0),)*
+                    // a signal pushes it
+                    _ => ph.iter_mut().enumerate().for_each(|(i, p)| *p = self.of(Warp::FmA, *p, i).0),
+                }
             };
-            let (c0, c1) = (c(a), c(b));
-            for i in 0..n {
-                let c = c0 + (c1 - c0) * (i + 1) as f32 / n as f32;
-                let p = ph[i];
-                ph[i] = if p < 0.5 { 0.5 * bias(2.0 * p, c) } else { 1.0 - 0.5 * bias(2.0 - 2.0 * p, c) };
-            }
-            c1.max(1.0 / c1).sqrt()
         }
-        Warp::AsymPos | Warp::AsymNeg | Warp::AsymBoth => {
-            let c = |v: f32| match w {
-                Warp::AsymPos => one(v),
-                Warp::AsymNeg => 1.0 / one(v),
-                _ => two(v),
-            };
-            let (c0, c1) = (c(a), c(b));
-            for i in 0..n {
-                ph[i] = bias(ph[i], c0 + (c1 - c0) * (i + 1) as f32 / n as f32);
-            }
-            c1.max(1.0 / c1).sqrt()
+        each!(Sync BendPos BendNeg BendBoth AsymPos AsymNeg AsymBoth Pwm Flip Mirror Remap1 Remap2 Remap3 Remap4 Quantize)
+    }
+
+    /// The `j`th corner of the cycle at a knob value.
+    #[inline]
+    fn corner(&self, j: usize, c: f32) -> Option<f32> {
+        match (self.w, j) {
+            (Warp::Sync | Warp::AsymPos | Warp::AsymNeg | Warp::AsymBoth | Warp::Remap1, 0) => Some(0.0),
+            (Warp::Mirror | Warp::Remap2, 0 | 1) => Some(j as f32 * 0.5),
+            (Warp::Remap4, 0..=3) => Some(j as f32 * 0.25),
+            (Warp::Pwm | Warp::Flip | Warp::Quantize, 0) => Some(0.0),
+            (Warp::Pwm, 1) => Some(c),
+            (Warp::Flip, 1) => Some(1.0 - c),
+            _ => None,
         }
-        Warp::Pwm => {
-            for i in 0..n {
-                let k = 1.0 - 0.97 * at(i);
-                ph[i] = (ph[i] / k).min(0.99999);
+    }
+
+    /// Whether corner `j`, which may move too, lies on the last `step`
+    /// before `p`: where, how fast it went by and how many samples ago.
+    #[inline]
+    fn passed(&self, j: usize, p: f32, step: f32, i: usize) -> Option<(f32, f32, f32)> {
+        let c = self.c(i);
+        let at = self.corner(j, c)?;
+        let step = step - (at - self.corner(j, c - (self.c1 - self.c0) * self.ramp)?);
+        let back = if step > 0.0 { p - at } else { at - p };
+        let back = if back < 0.0 { back + 1.0 } else { back };
+        (back < step.abs()).then(|| (at, step, back / step.abs()))
+    }
+
+    /// Finds the corners on the last `step` before `p`.
+    #[inline]
+    fn crossed(&self, p: f32, step: f32, i: usize, mut found: impl FnMut(f32, f32, f32)) {
+        for j in 0..4 {
+            if let Some((at, step, d)) = self.passed(j, p, step, i) {
+                found(at, step, d);
             }
-            1.0 / (1.0 - 0.97 * b)
         }
-        Warp::Flip => {
-            for i in 0..n {
-                if ph[i] >= 1.0 - at(i) {
-                    gain[i] = -gain[i];
+        let c = self.c(i);
+        if self.w == Warp::Quantize && c <= 255.9 {
+            // the last few steps behind
+            let k = (p * c).floor() + if step < 0.0 { 1.0 } else { 0.0 };
+            for j in 0..((step.abs() * c) as usize + 1).min(4) {
+                let at = (k - j as f32 * step.signum()) / c;
+                let back = (p - at) / step;
+                if at > 0.0 && at < 1.0 && (0.0..1.0).contains(&back) {
+                    found(at, step, back);
                 }
             }
-            1.0
         }
-        Warp::Mirror => {
-            for i in 0..n {
-                let c = two(at(i));
-                let p = ph[i];
-                ph[i] = if p < 0.5 { bias(2.0 * p, c) } else { bias(2.0 - 2.0 * p, c) }.min(0.99999);
+    }
+
+    /// Finds the corners of a block that moves by `step`, or by `by`:
+    /// where, how fast, how many samples before which sample.
+    fn corners(&self, ph: &[f32], step: f32, by: Option<&[f32; MAX_BLOCK]>, mut found: impl FnMut(f32, f32, f32, usize)) {
+        if self.corner(0, 0.5).is_none() {
+            return;
+        }
+        if by.is_some() || self.w == Warp::Quantize || step > 0.12 {
+            for (i, p) in ph.iter().enumerate() {
+                self.crossed(*p, by.map_or(step, |b| b[i]), i, |at, step, d| found(at, step, d, i));
             }
-            2.0 * two(b).max(1.0 / two(b)).sqrt()
+            return;
         }
-        Warp::Remap1 | Warp::Remap2 | Warp::Remap4 | Warp::Remap3 => {
-            let map = |p: f32| {
-                let q = p.clamp(0.0, 1.0) * 256.0;
-                let k = (q as usize).min(255);
-                remap[k] + (remap[k + 1] - remap[k]) * (q - k as f32)
-            };
-            for i in 0..n {
-                let p = ph[i];
-                let y = match w {
-                    Warp::Remap1 => map(p),
-                    Warp::Remap2 => {
-                        if p < 0.5 {
-                            0.5 * map(2.0 * p)
-                        } else {
-                            1.0 - 0.5 * map(2.0 - 2.0 * p)
-                        }
+        // at one speed it is known where to look
+        let round = 1.0 / step;
+        for j in 0..4 {
+            let Some(at) = self.corner(j, 0.5 * (self.c0 + self.c1)) else { break };
+            let ahead = at - ph[0] + 3.0 * step;
+            // samples from three before the first
+            let mut t = (ahead - ahead.floor()) * round;
+            while t < (ph.len() + 4) as f32 {
+                let i = t as usize;
+                for i in i.saturating_sub(3)..i.min(ph.len()) {
+                    if let Some((at, step, d)) = self.passed(j, ph[i], step, i) {
+                        found(at, step, d, i);
+                        break;
                     }
-                    Warp::Remap4 => {
-                        let q = p * 4.0;
-                        (q.floor() + map(q - q.floor())) * 0.25
-                    }
-                    _ => 0.5 - 0.5 * sin_turn(p * 0.5 + 0.25),
-                };
-                ph[i] = (p + (y - p) * at(i)).clamp(0.0, 0.99999);
-            }
-            1.0 + b
-        }
-        Warp::Quantize => {
-            for i in 0..n {
-                let w = at(i);
-                if w > 0.0 {
-                    let s = 2f32.powf(1.0 + 7.0 * (1.0 - w));
-                    ph[i] = (ph[i] * s).floor() / s;
                 }
+                t += round;
             }
-            1.0
-        }
-        _ => {
-            let Some((kind, s)) = w.cross() else { return 1.0 };
-            let deep = match kind {
-                CrossKind::Fm => |w: f32| 2.0 * w.powf(1.3),
-                CrossKind::Pd => |w: f32| w,
-                _ => return 1.0,
-            };
-            let m = x.get(s);
-            let (d0, d1) = (deep(a), deep(b));
-            for i in 0..n {
-                let q = ph[i] + m[i] * (d0 + (d1 - d0) * (i + 1) as f32 / n as f32);
-                ph[i] = q - q.floor();
-            }
-            1.0 + 3.0 * d1
         }
     }
 }
@@ -871,7 +1142,31 @@ fn shape_wave(w: Warp, a: f32, b: f32, var: f32, y: &mut [f32], st: &mut WarpSta
         let (g0, g1) = (shaper::drive(mode, a), shaper::drive(mode, b));
         for (i, v) in y.iter_mut().enumerate() {
             let t = (i + 1) as f32 / n as f32;
-            *v = shaper::shape(mode, *v, g0 + (g1 - g0) * t, a + (b - a) * t);
+            let (g, w) = (g0 + (g1 - g0) * t, a + (b - a) * t);
+            // the average of the curve on the way from the last sample but
+            // one to the next, most of it in the middle, folds far less
+            // than the curve at the samples
+            let [x2, x1, x0] = st.before;
+            let x3 = std::mem::replace(v, 0.0);
+            st.before = [x3, x2, x1];
+            let c1 = 0.5 * (x2 - x0);
+            let c2 = x0 - 2.5 * x1 + 2.0 * x2 - 0.5 * x3;
+            let c3 = 0.5 * (x3 - x0) + 1.5 * (x1 - x2);
+            let far = (x2 - x1).abs() * g;
+            let parts = if far < 0.3 { 1 } else if far < 2.0 { 2 } else { 4 };
+            let (mut all, mut late) = (0.0, 0.0);
+            for k in 0..parts {
+                // two points give the area under a cubic
+                for t in [0.211_324_87, 0.788_675_13] {
+                    let t = (k as f32 + t) / parts as f32;
+                    let y = shaper::shape(mode, ((c3 * t + c2) * t + c1) * t + x1, g, w);
+                    all += y;
+                    late += y * t;
+                }
+            }
+            let share = 0.5 / parts as f32;
+            *v = st.last + (all - late) * share;
+            st.last = late * share;
         }
         return;
     }

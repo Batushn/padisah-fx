@@ -37,9 +37,9 @@ pub const fn harmonics(level: usize) -> usize {
 /// Points per cycle of a level: enough for the interpolation to be clean,
 /// fewer where the harmonics are few.
 const fn size(level: usize) -> usize {
-    let n = harmonics(level) * 16;
-    if n > FRAME {
-        FRAME
+    let (n, most) = (harmonics(level) * 16, 2 * FRAME);
+    if n > most {
+        most
     } else if n < 64 {
         64
     } else {
@@ -148,6 +148,24 @@ impl Wavetable {
             return 0;
         }
         ((harmonics(0) as f32 / room).log2().ceil() as usize).min(LEVELS - 1)
+    }
+
+    /// The two levels to read between for a wave `pace` times too fast for
+    /// its first harmonic, and how much of the second. Both stay under the
+    /// limit `pace` was measured against.
+    #[inline]
+    pub fn between_levels(pace: f32) -> (usize, f32) {
+        let bits = (pace.max(1e-9) * harmonics(0) as f32).to_bits();
+        let l = (bits >> 23) as i32 - 126;
+        // the bits after the exponent run from 0 to 1 over an octave
+        let t = f32::from_bits((bits & 0x7f_ffff) | 0x3f80_0000) - 1.0;
+        if l < 0 {
+            (0, 0.0)
+        } else if l as usize >= LEVELS - 1 {
+            (LEVELS - 2, 1.0)
+        } else {
+            (l as usize, t)
+        }
     }
 
     /// A frame as points for drawing.

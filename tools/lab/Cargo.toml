@@ -16,4 +16,5 @@ padisah-delay = { path = "../../plugins/delay", default-features = false }
 padisah-compressor = { path = "../../plugins/compressor", default-features = false }
 padisah-eq = { path = "../../plugins/eq", default-features = false }
 padisah-limiter = { path = "../../plugins/limiter", default-features = false }
+padisah-synth = { path = "../../plugins/synth", default-features = false }
 rustfft = "6"

@@ -1255,6 +1255,7 @@ dependencies = [
  "padisah-limiter",
  "padisah-reverb",
  "padisah-saturator",
+ "padisah-synth",
  "rustfft",
 ]
 
