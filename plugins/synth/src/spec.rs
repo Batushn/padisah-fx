@@ -508,7 +508,7 @@ fn build() -> Vec<Spec> {
 
     b.group("", "");
     b.lin("volume", "Volume", 0.0, 1.0, 0.5, Show::Level(1.5, 1.0));
-    b.lin("amp", "Voice amp", 0.0, 1.0, 1.0, Show::Percent);
+    b.lin("amp", "Voice amp", 0.0, 2.0, 1.0, Show::Percent);
     b.whole("transpose", "Transpose", -48.0, 48.0, 0.0, " st");
     b.lin("tuning", "Tuning", 400.0, 480.0, 440.0, Show::Num(1, " Hz"));
     b.whole("poly", "Voices", 1.0, 32.0, 8.0, "");
@@ -520,9 +520,9 @@ fn build() -> Vec<Spec> {
     b.switch("glide_scaled", "Glide scaled", false);
     b.whole("bend_up", "Bend up", 0.0, 48.0, 2.0, " st");
     b.whole("bend_down", "Bend down", 0.0, 48.0, 2.0, " st");
-    b.lin("direct", "Direct volume", 0.0, 2.0, 1.0, Show::Level(1.0, 1.0));
-    b.lin("bus1", "Bus 1 volume", 0.0, 2.0, 1.0, Show::Level(1.0, 1.0));
-    b.lin("bus2", "Bus 2 volume", 0.0, 2.0, 1.0, Show::Level(1.0, 1.0));
+    b.add("direct", "Direct volume", 0.0, 4.0, 1.0, Law::Pow(2.0), Show::Level(1.0, 1.0));
+    b.add("bus1", "Bus 1 volume", 0.0, 4.0, 1.0, Law::Pow(2.0), Show::Level(1.0, 1.0));
+    b.add("bus2", "Bus 2 volume", 0.0, 4.0, 1.0, Law::Pow(2.0), Show::Level(1.0, 1.0));
     b.pick("bus1_to", "Bus 1 to", &["Main", "Direct", "Bus 2"], 0);
     b.pick("bus2_to", "Bus 2 to", &["Main", "Direct"], 0);
     b.lin("env_time", "Envelope times", 0.0, 400.0, 100.0, pct);

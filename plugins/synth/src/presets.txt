@@ -9,7 +9,7 @@ all: volume -7.3 dB, mono, legato, glide 45 ms, amp 70%
 env1: attack 2 ms, decay 900 ms, sustain -4 dB, release 90 ms
 env2: attack 0 ms, decay 60 ms, sustain -inf dB, release 40 ms
 mod: Env 2 > a_coarse 9
-mod: Velocity > amp 30
+mod: Velocity > amp 15
 macro: Bite 25 > b_level 45, b_pos 30
 macro: Growl 0 > a_pos 60, p_saturator.drive 25
 fx: p_saturator Tape Bass, drive 6 dB, mix 60%
@@ -55,7 +55,7 @@ all: mono, legato, glide 60 ms, amp 70%
 env1: attack 1 ms, decay 700 ms, sustain -6 dB, release 40 ms
 env2: attack 0 ms, decay 220 ms, sustain -inf dB, release 60 ms
 mod: Env 2 > f1_cutoff 34
-mod: Velocity > f1_cutoff 14, amp 30
+mod: Velocity > f1_cutoff 14, amp 15
 macro: Squelch 30 > f1_cutoff 40, f1_reso 15
 macro: Decay 25 > env2_decay 35
 macro: Echo 20 > p_delay.mix 60
@@ -69,7 +69,7 @@ all: volume -3.4 dB, mono, amp 65%
 env1: attack 0.5 ms, decay 600 ms, sustain -9 dB, release 70 ms
 env2: attack 0 ms, decay 130 ms, sustain -inf dB, release 40 ms, curve_d 80
 mod: Env 2 > a_amt1 42
-mod: Velocity > a_amt1 14, amp 35
+mod: Velocity > a_amt1 14, amp 17.5
 macro: Metal 20 > a_amt1 45, b_semi 30
 macro: Length 40 > env2_decay 30, env1_decay 25
 fx: p_saturator Tape Bass, drive 5 dB
@@ -99,7 +99,7 @@ env2: attack 0 ms, decay 70 ms, sustain -inf dB, release 60 ms, curve_d 85
 env3: attack 0 ms, decay 12 ms, sustain -inf dB, release 10 ms
 mod: Env 2 > a_coarse 16
 mod: Env 3 > noise_level 20
-mod: Velocity > amp 20
+mod: Velocity > amp 10
 macro: Boom 60 > env1_decay 25
 macro: Crunch 15 > p_saturator.drive 45, a_pos 40
 macro: Knock 30 > env2_decay 15, noise_level 20
@@ -130,7 +130,7 @@ all: volume -14.2 dB, poly 4, amp 60%
 env1: attack 1 ms, decay 1.1 s, sustain -inf dB, release 120 ms
 env2: attack 0 ms, decay 260 ms, sustain -inf dB, release 90 ms
 mod: Env 2 > f1_cutoff 30
-mod: Velocity > f1_cutoff 14, amp 40
+mod: Velocity > f1_cutoff 14, amp 20
 macro: Finger 30 > f1_cutoff 30, f1_reso 20
 macro: Ring 30 > env1_decay 20, env2_decay 25
 macro: Room 15 > p_reverb.mix 50
@@ -162,9 +162,9 @@ f1: kind MG Low 12, cutoff 1.6 kHz, reso 8, track On
 lfo1: rate 5.2 Hz, shape Sine, delay 350 ms, rise 700 ms
 all: volume -9.4 dB, mono, legato, glide 85 ms, amp 80%
 env1: attack 25 ms, decay 1.5 s, sustain -3 dB, release 260 ms
-mod: LFO 1 > a_fine 9 both, b_fine 9 both, amp 5 both
+mod: LFO 1 > a_fine 9 both, b_fine 9 both, amp 2.5 both
 mod: Mod wheel > f1_cutoff 25
-mod: Velocity > amp 20, f1_cutoff 8
+mod: Velocity > amp 10, f1_cutoff 8
 macro: Breath 20 > noise_level 40
 macro: Bright 30 > f1_cutoff 30, a_pos 40
 macro: Echo 35 > p_delay.mix 50, p_reverb.mix 40
@@ -268,7 +268,7 @@ env1: attack 420 ms, decay 3 s, sustain -3 dB, release 1.4 s
 lfo1: rate 0.23 Hz, shape Sine, mode Free
 all: volume -12.2 dB, amp 80%, rand_cutoff 15, rand_pan 20
 mod: LFO 1 > f1_cutoff 5 both
-mod: Velocity > f1_cutoff 10, amp 20
+mod: Velocity > f1_cutoff 10, amp 10
 macro: Wool 40 > f1_cutoff 28
 macro: Tape 30 > p_saturator.drive 25, chorus.mix 40
 macro: Room 40 > p_reverb.mix 50
@@ -366,7 +366,7 @@ env1: attack 70 ms, decay 2.5 s, sustain -5 dB, release 900 ms
 lfo1: rate 0.6 Hz, shape Sine, mode Free, mono On
 lfo2: kind Random S&H, rate 3 Hz, smooth 80, mode Free, mono On
 mod: LFO 1 > a_fine 9 both, b_fine 9 both
-mod: LFO 2 > a_fine 5 both, b_fine 5 both, amp 4 both
+mod: LFO 2 > a_fine 5 both, b_fine 5 both, amp 2 both
 macro: Age 40 > noise_level 35, p_saturator.drive 25
 macro: Cloth 40 > f1_cutoff 30
 macro: Room 30 > p_reverb.mix 50
@@ -382,7 +382,7 @@ all: volume -4.6 dB, poly 8, amp 70%, rand_pan 25
 env1: attack 420 ms, sustain 0 dB, release 2.4 s
 mod: LFO 1 > b_amt1 60, a_amt1 12 both
 mod: Mod wheel > f1_cutoff 25
-mod: Velocity > amp 20
+mod: Velocity > amp 10
 macro: Blur 0 > a_amt1 60
 macro: Ice 30 > b_level 45
 macro: Hall 45 > p_reverb.mix 50
@@ -396,7 +396,7 @@ lfo1: rate 0.09 Hz, shape Sine, mode Free
 all: volume -2.6 dB, poly 8, amp 70%, rand_pan 30
 env1: attack 450 ms, sustain 0 dB, release 1.8 s
 mod: LFO 1 > a_amt2 40 both
-mod: Velocity > amp 25
+mod: Velocity > amp 12.5
 macro: Shatter 0 > a_amt1 50
 macro: Orbit 30 > a_amt2 40
 macro: Hall 40 > p_reverb.mix 45
@@ -415,7 +415,7 @@ env3: attack 0 ms, decay 260 ms, sustain -inf dB, release 100 ms
 lfo1: rate 4.6 Hz, shape Sine, mode Free, mono On
 mod: Env 2 > a_amt1 11 by Velocity
 mod: Env 3 > c_level 30
-mod: Velocity > amp 55, a_amt1 4
+mod: Velocity > amp 27.5, a_amt1 4
 mod: LFO 1 > utility.balance 60 both by Macro 2
 macro: Bark 30 > a_amt1 14
 macro: Tremolo 25 > chorus.mix 0
@@ -453,7 +453,7 @@ all: volume -11.0 dB, poly 12, amp 55%
 env1: attack 1 ms, sustain 0 dB, release 200 ms
 mod: LFO 1 > a_fine 8 both
 mod: LFO 2 > a_fine 5 both
-mod: Velocity > amp 45, f1_cutoff 12
+mod: Velocity > amp 22.5, f1_cutoff 12
 macro: Dust 40 > noise_level 40
 macro: Warble 30 > lfo1_rate 6, chorus.mix 30
 macro: Cloth 50 > f1_cutoff 25
@@ -465,7 +465,7 @@ fx: p_reverb Vintage Chamber, mix 12%
 a: set Piano, level -1 dB, to Main
 all: volume -6.9 dB, poly 20, amp 40%, rand_pan 8
 env1: attack 0.5 ms, sustain 0 dB, release 240 ms
-mod: Velocity > amp 60
+mod: Velocity > amp 30
 mod: Velocity > eq.gain2 14
 macro: Bright 45 > eq.gain2 25
 macro: Felt 0 > eq.gain2 -45, eq.gain1 8
@@ -481,7 +481,7 @@ all: volume -3.8 dB, poly 8, amp 50%
 env1: attack 0.5 ms, decay 900 ms, sustain -inf dB, release 35 ms
 env2: attack 0 ms, decay 170 ms, sustain -inf dB, release 40 ms
 mod: Env 2 > f1_cutoff 24 by Velocity
-mod: Velocity > amp 50
+mod: Velocity > amp 25
 macro: Wah 35 > f1_cutoff 25, f1_reso 20
 macro: Pickup 30 > a_pos -40, b_level 15
 macro: Phase 20 > phaser.mix 70
@@ -497,7 +497,7 @@ all: poly 12, amp 50%
 env1: attack 1 ms, decay 2.8 s, sustain -14 dB, release 420 ms
 env2: attack 0 ms, decay 500 ms, sustain -inf dB, release 200 ms
 mod: Env 2 > a_pos 45 by Velocity
-mod: Velocity > amp 50
+mod: Velocity > amp 25
 macro: Glass 30 > a_level 25, a_pos 25
 macro: Strings 30 > c_level 50
 macro: Chorus 45 > chorus.mix 45
@@ -515,7 +515,7 @@ all: volume -4.7 dB, poly 10, amp 70%
 env1: attack 0.5 ms, decay 700 ms, sustain -inf dB, release 280 ms
 env2: attack 0 ms, decay 230 ms, sustain -inf dB, release 200 ms, curve_d 72
 mod: Env 2 > f1_cutoff 48
-mod: Velocity > f1_cutoff 10, amp 30
+mod: Velocity > f1_cutoff 10, amp 15
 macro: Length 20 > env1_decay 28, env2_decay 28
 macro: Open 25 > f1_cutoff 35
 macro: Space 40 > delay.mix 40, p_reverb.mix 45
@@ -533,7 +533,7 @@ env2: attack 0 ms, decay 110 ms, sustain -inf dB, release 60 ms
 env3: attack 0 ms, decay 20 ms, sustain -inf dB, release 20 ms
 mod: Env 2 > b_level 35
 mod: Env 3 > noise_level 45, a_coarse 4
-mod: Velocity > amp 55, b_level 10
+mod: Velocity > amp 27.5, b_level 10
 macro: Buzz 15 > distortion.mix 70
 macro: Tongue 30 > b_level 30, env2_decay 15
 macro: Far 30 > p_reverb.mix 50, p_delay.mix 30
@@ -548,7 +548,7 @@ env1: attack 1 ms, decay 260 ms, sustain -inf dB, release 200 ms
 env2: attack 0 ms, decay 90 ms, sustain -inf dB, release 60 ms, curve_d 30
 mod: Env 2 > a_coarse -14
 mod: Random 1 > env2_decay 6, a_fine 12 both
-mod: Velocity > amp 40
+mod: Velocity > amp 20
 macro: Depth 40 > env1_decay 15, a_coarse -3
 macro: Pond 45 > p_reverb.mix 50
 macro: Ripples 40 > p_delay.mix 40, p_delay.feedback 25
@@ -563,7 +563,7 @@ all: volume -22.5 dB, poly 8, amp 55%
 env1: attack 0.5 ms, decay 2.4 s, sustain -inf dB, release 350 ms
 env2: attack 0 ms, decay 14 ms, sustain -inf dB, release 10 ms
 mod: Env 2 > noise_level 30
-mod: Velocity > amp 45, f1_var 20
+mod: Velocity > amp 22.5, f1_var 20
 macro: Damp 40 > f1_var -45
 macro: Pick 40 > a_level 30
 macro: Room 30 > p_reverb.mix 50
@@ -575,7 +575,7 @@ fx: p_reverb Small Room, mix 12%
 a: set Pizzicato, level 0 dB, unison 2, detune 0.08, width 90, to Main
 all: volume -10.4 dB, poly 12, amp 50%, rand_pan 30, rand_detune 8, rand_env 10
 env1: attack 0.5 ms, sustain 0 dB, release 260 ms
-mod: Velocity > amp 50
+mod: Velocity > amp 25
 macro: Bite 30 > eq.gain2 25
 macro: Echo 0 > p_delay.mix 60
 macro: Hall 40 > p_reverb.mix 45
@@ -590,7 +590,7 @@ all: volume -9.4 dB, poly 12, amp 60%, rand_pan 35
 env1: attack 0.5 ms, decay 950 ms, sustain -inf dB, release 400 ms
 env2: attack 0 ms, decay 300 ms, sustain -inf dB, release 200 ms
 mod: Env 2 > a_pos -20, b_level 12
-mod: Velocity > amp 40
+mod: Velocity > amp 20
 macro: Bits 25 > distortion.drive 45, distortion.mix 60
 macro: Sparkle 30 > b_level 35
 macro: Echo 40 > delay.mix 45
@@ -610,7 +610,7 @@ env2: attack 22 ms, decay 260 ms, sustain -12 dB, release 90 ms
 env3: attack 0 ms, decay 60 ms, sustain -inf dB
 mod: Env 2 > f1_cutoff 40
 mod: Env 3 > a_coarse -1, b_coarse -1
-mod: Velocity > f1_cutoff 12, amp 35
+mod: Velocity > f1_cutoff 12, amp 17.5
 macro: Blare 30 > f1_cutoff 30, distortion.drive 25
 macro: Fall 0 > env1_decay 20, env2_decay 20
 macro: Room 25 > p_reverb.mix 50
@@ -629,7 +629,7 @@ env1: attack 90 ms, decay 2 s, sustain -2 dB, release 700 ms
 env2: attack 480 ms, decay 2.4 s, sustain -9 dB, release 700 ms, curve_a 60
 mod: Env 2 > f1_cutoff 36
 mod: Aftertouch > f1_cutoff 20
-mod: Velocity > f1_cutoff 10, amp 25
+mod: Velocity > f1_cutoff 10, amp 12.5
 mod: LFO 1 > a_fine 5 both, b_fine 5 both
 macro: Swell 40 > f1_cutoff 25
 macro: Slow 30 > env2_attack 16, env1_attack 14
@@ -645,7 +645,7 @@ f2: kind Low 12, cutoff 5 kHz
 all: volume -5.0 dB, poly 12, amp 80%
 env1: attack 120 ms, sustain 0 dB, release 750 ms
 mod: Mod wheel > phaser.mix 60
-mod: Velocity > amp 15
+mod: Velocity > amp 7.5
 macro: Phaser 45 > phaser.mix 70
 macro: Octave 40 > b_level 30
 macro: Bright 40 > eq.gain2 25
@@ -662,8 +662,8 @@ all: volume -3.6 dB, poly 12, amp 60%, rand_pan 25, rand_detune 8
 env1: attack 110 ms, sustain 0 dB, release 480 ms
 lfo1: rate 5.1 Hz, shape Sine, delay 400 ms, rise 800 ms
 mod: LFO 1 > a_fine 5 both
-mod: Velocity > amp 40, f1_cutoff 8
-mod: Mod wheel > amp 20
+mod: Velocity > amp 20, f1_cutoff 8
+mod: Mod wheel > amp 10
 macro: Attack 25 > env1_attack 22
 macro: Thickness 35 > b_level 45
 macro: Hall 40 > p_reverb.mix 45
@@ -679,7 +679,7 @@ all: volume -14.0 dB, poly 14, amp 45%, rand_pan 25
 env1: attack 0.5 ms, decay 4.2 s, sustain -inf dB, release 1.6 s
 env2: attack 0 ms, decay 800 ms, sustain -inf dB, release 700 ms
 mod: Env 2 > c_level 30, b_level 15
-mod: Velocity > amp 55, a_pos 10
+mod: Velocity > amp 27.5, a_pos 10
 macro: Crack 30 > c_level 40, b_level 15
 macro: Shimmer 25 > p_reverb.shimmer 50
 macro: Sky 45 > p_reverb.mix 50
@@ -696,7 +696,7 @@ env2: attack 0 ms, decay 160 ms, sustain -inf dB, release 100 ms
 lfo1: rate 0.9 Hz, shape Sine, mode Free, mono On
 mod: Env 2 > b_level 30
 mod: LFO 1 > a_fine 4 both, b_fine 4 both
-mod: Velocity > amp 50
+mod: Velocity > amp 25
 macro: Wear 30 > lfo1_rate 4, noise_level 25, p_saturator.drive 15
 macro: Pins 30 > b_level 30
 macro: Drawer 35 > p_reverb.mix 50
@@ -714,7 +714,7 @@ env2: attack 0 ms, decay 1.4 s, sustain -inf dB, release 1 s
 lfo1: rate 0.7 Hz, shape Sine, mode Free
 mod: Env 2 > f1_cutoff 32, c_level 14
 mod: LFO 1 > a_level 9 both, b_fine 6 both
-mod: Velocity > amp 45, f1_cutoff 10
+mod: Velocity > amp 22.5, f1_cutoff 10
 macro: Metal 35 > c_level 30, f1_cutoff 15
 macro: Beating 30 > b_fine 15, lfo1_rate 8
 macro: Stone 50 > p_reverb.mix 50
@@ -727,7 +727,7 @@ all: volume -6.8 dB, poly 12, amp 60%, rand_pan 40
 env1: attack 0.5 ms, decay 3 s, sustain -inf dB, release 1.4 s
 env2: attack 0 ms, decay 500 ms, sustain -inf dB, release 300 ms
 mod: Env 2 > a_amt1 15
-mod: Velocity > amp 45, a_amt2 15
+mod: Velocity > amp 22.5, a_amt2 15
 macro: Spread 20 > a_amt1 55
 macro: Frost 20 > a_amt2 50
 macro: Echo 25 > delay.mix 45
@@ -765,7 +765,7 @@ all: poly 4, amp 65%
 env1: attack 0.5 ms, decay 240 ms, sustain -10 dB, release 50 ms
 env2: attack 0 ms, decay 120 ms, sustain -inf dB, release 40 ms
 mod: Env 2 > f1_cutoff 30
-mod: Velocity > f1_cutoff 14, amp 35
+mod: Velocity > f1_cutoff 14, amp 17.5
 macro: Headlights 25 > f1_cutoff 38
 macro: Drive 30 > distortion.drive 45
 macro: Tunnel 15 > p_reverb.mix 50, p_delay.mix 35
@@ -781,7 +781,7 @@ lfo1: beat 1/2, shape Gate, smooth 6, mode Free, mono On
 lfo2: beat 8 bar, shape Triangle, mode Free, mono On
 all: amp 12%
 env1: attack 20 ms, sustain 0 dB, release 350 ms
-mod: LFO 1 > amp 88
+mod: LFO 1 > amp 44
 mod: LFO 2 > f1_cutoff 25
 macro: Filter 40 > f1_cutoff 32
 macro: Gate 60 > lfo1_smooth -6
@@ -814,7 +814,7 @@ lfo1: beat 1/4, shape Sidechain, mode Free, mono On
 lfo2: beat 4 bar, shape Sine, mode Free, mono On
 all: volume -8.3 dB, amp 5%
 env1: attack 5 ms, sustain 0 dB, release 120 ms
-mod: LFO 1 > amp 95, f1_cutoff 10
+mod: LFO 1 > amp 47.5, f1_cutoff 10
 mod: LFO 2 > f1_cutoff 22
 macro: Filter 40 > f1_cutoff 35, f1_reso 15
 macro: Phase 30 > phaser.mix 60
@@ -850,7 +850,7 @@ env1: attack 8 ms, decay 480 ms, sustain -7 dB, release 150 ms
 env2: attack 0 ms, decay 90 ms, sustain -inf dB
 mod: LFO 1 > a_pos 35
 mod: Env 2 > a_coarse -1.6
-mod: Velocity > amp 30
+mod: Velocity > amp 15
 mod: Mod wheel > a_pos 60
 macro: Word 20 > a_pos 60
 macro: Formant 35 > a_amt1 40
@@ -867,7 +867,7 @@ lfo1: beat 1/2, shape Talk
 all: volume -8 dB, poly 8, amp 70%
 env1: attack 40 ms, sustain 0 dB, release 420 ms
 mod: LFO 1 > b_pos 70
-mod: Velocity > amp 30
+mod: Velocity > amp 15
 macro: Words 30 > b_pos 50
 macro: Speech 60 > a_amt1 20
 macro: Echo 20 > delay.mix 45
@@ -919,7 +919,7 @@ lfo2: beat 1/8, shape Square, mode Free
 all: volume -6 dB, mono, amp 70%
 env1: attack 900 ms, sustain 0 dB, release 500 ms
 mod: LFO 1 > f1_cutoff 52, a_coarse 19, noise_level 20, a_detune 25, lfo2_rate 21, p_reverb.mix 40
-mod: LFO 2 > amp 30 by LFO 1
+mod: LFO 2 > amp 15 by LFO 1
 macro: Bars 0 > lfo1_rate 21
 macro: Pitch 30 > a_coarse 9
 macro: Panic 30 > phaser.mix 60, distortion.drive 40
@@ -934,7 +934,7 @@ f1: kind MG Low 18, cutoff 90 Hz, reso 18
 lfo1: beat 4 bar, shape Pluck, mode Envelope
 all: volume -8.3 dB, mono, amp 90%
 env1: attack 2 ms, sustain 0 dB, release 900 ms
-mod: LFO 1 > f1_cutoff 78, a_coarse 28, amp 10
+mod: LFO 1 > f1_cutoff 78, a_coarse 28, amp 5
 macro: Bars 0 > lfo1_rate 21
 macro: Boom 40 > sub_level 45
 macro: Space 50 > p_reverb.mix 50

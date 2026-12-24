@@ -289,12 +289,21 @@ impl Reader<'_> {
         }
     }
 
+    /// Volumes are stored as the square of the knob they were set with (75% as
+    /// 0.5625).
+    fn level(&mut self, module: &Value, name: &str, at: usize) {
+        if let Some(square) = param(module, name).num() {
+            self.patch.put(at, square.max(0.0).sqrt());
+        }
+    }
+
     fn oscillators(&mut self) {
         for i in 0..spec::OSCS {
             let m = self.body.get(&format!("Oscillator{i}"));
             // what the slot plays decides which nested engine counts
             let kind = param(m, "kParamType").text().and_then(OscKind::from_serum).unwrap_or(OscKind::Wavetable);
             self.copy(m, OSC_PARAMS, osc(i, 0));
+            self.level(m, "kParamVolume", osc(i, o::LEVEL));
             // the pitch only the matrix sees adds to the coarse one
             let pitch = param(m, "kParamPitch").num().unwrap_or(0.0) + param(m, "kParamCoarsePit").num().unwrap_or(0.0);
             self.patch.put(osc(i, o::COARSE), pitch);
@@ -376,6 +385,7 @@ impl Reader<'_> {
         let m = self.body.get("Oscillator3");
         let noise = m.get("NoiseOsc3");
         self.copy(m, NOISE_PARAMS, spec::NOISE);
+        self.level(m, "kParamVolume", spec::NOISE + n::LEVEL);
         self.copy(noise, NOISE_PARAMS, spec::NOISE);
         let path = noise.get("relativePathToNoiseSample").text().unwrap_or("");
         let embedded = audio(noise.get("embedded_audio"), noise).map(Arc::new);
@@ -388,6 +398,7 @@ impl Reader<'_> {
 
         let m = self.body.get("Oscillator4");
         self.copy(m, SUB_PARAMS, spec::SUB);
+        self.level(m, "kParamVolume", spec::SUB + s::LEVEL);
         self.copy(m.get("SubOsc4"), SUB_PARAMS, spec::SUB);
     }
 
@@ -398,6 +409,10 @@ impl Reader<'_> {
         }
         for i in 0..spec::ENVS {
             let m = self.body.get(&format!("Env{i}"));
+            // the curves Serum means when it stores none
+            for (at, bend) in [(e::CURVE_A, 40.0), (e::CURVE_D, 60.0), (e::CURVE_R, 60.0)] {
+                self.patch.put(spec::env(i, at), bend);
+            }
             self.copy(m, ENV_PARAMS, spec::env(i, 0));
         }
         for i in 0..spec::LFOS {
@@ -425,6 +440,11 @@ impl Reader<'_> {
         }
         let m = self.body.get("Global0");
         self.copy(m, GLOBAL_PARAMS, 0);
+        self.level(m, "kParamMasterVolume", g::VOLUME);
+        if let Some(v) = param(m, "kParamVoiceAmp").num() {
+            // half way up is as loud as it was
+            self.patch.put(g::AMP, v * 2.0);
+        }
         if let Some(v) = param(m, "kParamBendRangeDn").num() {
             self.patch.put(g::BEND_DOWN, v.abs());
         }
@@ -740,6 +760,35 @@ mod tests {
         assert_eq!([0.0, 0.5, 1.0].map(|x| p.masks[0].at(x)), [0.0, 1.0, 0.0]);
         assert_eq!(Patch::from_json(&p.to_json()).unwrap().masks, p.masks);
         assert!(notes.iter().any(|n| n.contains("PeakOctaveUp")) && notes.iter().any(|n| n.contains("Bend +")), "{notes:?}");
+    }
+
+    /// What Serum's own window shows: an untouched oscillator reads 75% and
+    /// -5 dB, one stored as 0.75 reads 87% and -2.5 dB, the untouched master
+    /// 50% and -9 dB. The other numbers were set by dragging knobs, which move
+    /// in steps of 1/228.
+    #[test]
+    fn levels_read_as_in_serum() {
+        let map = |l: Vec<(&str, Value)>| Value::Map(l.into_iter().map(|(k, v)| (k.to_string(), v)).collect());
+        let module = |name: &str, v: f64| map(vec![("plainParams", map(vec![(name, Value::Float(v))]))]);
+        let volume = |v: f64| module("kParamVolume", v);
+        let body = |master: Value| {
+            map(vec![("Oscillator1", volume(0.75)), ("Oscillator2", volume(0.0)), ("Oscillator3", volume(0.008483379284678403)), ("Oscillator4", volume(0.355801772689702)), ("Global0", master)])
+        };
+        let (p, notes) = read(&body(module("kParamMasterVolume", 0.10251231181526155)));
+        let shown = |i: usize| spec::specs()[i].format(p.values[i]);
+        assert_eq!(shown(osc(0, o::LEVEL)), "-5.0 dB");
+        assert_eq!(shown(osc(1, o::LEVEL)), "-2.5 dB");
+        assert!((p.values[osc(1, o::LEVEL)] - 0.87).abs() < 0.005);
+        assert_eq!(p.values[osc(2, o::LEVEL)], 0.0);
+        for (at, steps) in [(spec::NOISE + n::LEVEL, 21.0), (spec::SUB + s::LEVEL, 136.0), (g::VOLUME, 73.0)] {
+            assert!((p.values[at] * 228.0 - steps).abs() < 0.005, "{} instead of {steps}", p.values[at] * 228.0);
+        }
+        assert_eq!(shown(g::VOLUME), "-14.8 dB");
+        let (p, _) = read(&body(module("kParamVoiceAmp", 0.5)));
+        assert_eq!(spec::specs()[g::VOLUME].format(p.values[g::VOLUME]), "-9.0 dB");
+        assert_eq!(p.values[g::AMP], spec::specs()[g::AMP].default);
+        assert_eq!([e::CURVE_A, e::CURVE_D, e::CURVE_R].map(|k| p.values[spec::env(0, k)]), [40.0, 60.0, 60.0]);
+        assert!(notes.is_empty(), "{notes:?}");
     }
 
     /// Reads every preset under `$PADISAH_SERUM_CORPUS` (not part of the
