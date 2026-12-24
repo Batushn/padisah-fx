@@ -149,7 +149,10 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let f = dir.join("A pad & more.json");
         std::fs::write(&f, "{}").unwrap();
-        let link = format!("file://{}", f.to_string_lossy().replace(' ', "%20").replace('&', "%26"));
+        // links have forward slashes, and one more before a drive letter
+        let path = f.to_string_lossy().replace('\\', "/");
+        let path = format!("/{}", path.trim_start_matches('/'));
+        let link = format!("file://{}", path.replace(' ', "%20").replace('&', "%26"));
         assert_eq!(named_in(&format!("# list\r\n{link}\r\n")), [f.clone()]);
         assert_eq!(named_in(&link.replace("file://", "file://localhost")), [f.clone()]);
         assert_eq!(named_in(&format!("\"{}\"", f.display())), [f.clone()]);
