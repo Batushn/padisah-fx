@@ -1,4 +1,4 @@
-//! Padisah Synth's editor: one marigold poster with five pages. The macros,
+//! Padisah Synth's editor: one marigold poster with six pages. The macros,
 //! the keyboard and the sources stay in sight on all of them, so anything
 //! can be dragged onto any knob from anywhere. Drop a file on the window (or
 //! paste its path) to open it: a Serum 2 preset, a table, a sample.
@@ -10,6 +10,7 @@ mod kit;
 mod mascot;
 mod matrix;
 mod menu;
+mod morph;
 mod play;
 mod sound;
 
@@ -19,7 +20,8 @@ use crate::engine::Glimpse;
 use crate::link::{take, Live};
 use crate::patch::{Curve, Dest, Patch, Src};
 use crate::plugin::SynthParams;
-use crate::spec::{self, g, MACRO, MACROS};
+use crate::program::Morph;
+use crate::spec::{self, g, x, EXTRA, MACRO, MACROS};
 use kit::{at, fit, line, Kit};
 use nih_plug::prelude::{Editor, ParamSetter};
 use nih_plug_egui::create_egui_editor;
@@ -40,11 +42,12 @@ pub enum Tab {
     Effects,
     Matrix,
     Play,
+    Morph,
     Browse,
 }
 
 impl Tab {
-    const ALL: [Tab; 5] = [Tab::Sound, Tab::Effects, Tab::Matrix, Tab::Play, Tab::Browse];
+    const ALL: [Tab; 6] = [Tab::Sound, Tab::Effects, Tab::Matrix, Tab::Play, Tab::Morph, Tab::Browse];
 }
 
 /// A curve of the patch that can be drawn by hand.
@@ -129,6 +132,11 @@ pub struct View {
     /// The effect being moved to another place in its rack.
     pub moving: Option<u32>,
     pub browser: browse::Browser,
+    pub morph: morph::Morph,
+    /// The corners of the morph pad, ready to mix, and where the knobs
+    /// are with them.
+    corners: Option<Morph>,
+    pub mixed: Option<(Vec<f32>, [f32; 5])>,
     tweak: mascot::Tweak,
 
     /// A name being typed: which macro, and the text so far.
@@ -164,6 +172,7 @@ impl View {
             self.seen = Some(now);
             self.live = p.link.live();
             self.patch = Arc::new(p.link.patch());
+            self.corners = Morph::new(&self.patch);
             self.mods.clear();
             self.used.clear();
             for (i, s) in self.patch.slots.iter().enumerate().filter(|(_, s)| s.used()) {
@@ -235,6 +244,7 @@ fn poster(ui: &mut egui::Ui, set: &ParamSetter, p: &SynthParams, s: &mut View, p
             k.open_file(std::path::Path::new(&f), None);
         }
     }
+    k.mix_corners();
     k.files();
     k.top();
     k.s.osc_rects = None;
@@ -243,6 +253,7 @@ fn poster(ui: &mut egui::Ui, set: &ParamSetter, p: &SynthParams, s: &mut View, p
         Tab::Effects => k.effects(),
         Tab::Matrix => k.matrix(),
         Tab::Play => k.play(),
+        Tab::Morph => k.morph(),
         Tab::Browse => k.browse(),
     }
     k.macros();
@@ -261,6 +272,20 @@ fn poster(ui: &mut egui::Ui, set: &ParamSetter, p: &SynthParams, s: &mut View, p
 }
 
 impl Kit<'_> {
+    /// Where the morph pad has the knobs.
+    fn mix_corners(&mut self) {
+        self.s.mixed = None;
+        let Some(m) = &self.s.corners else { return };
+        let at = |i: usize| self.moved(Dest::Param(EXTRA + i)).unwrap_or_else(|| self.norm(Dest::Param(EXTRA + i)));
+        let w = m.weights(at(x::MORPH_X), at(x::MORPH_Y));
+        if w[4] < 1.0 {
+            let norm: Vec<f32> = self.p.list.iter().map(|p| p.value()).collect();
+            let (mut to, mut values) = (norm.clone(), vec![0.0; norm.len()]);
+            m.blend(&w, &norm, &mut to, &mut values);
+            self.s.mixed = Some((to, w));
+        }
+    }
+
     // ---------------------------------------------------------------- top
 
     fn top(&mut self) {
@@ -322,6 +347,14 @@ impl Kit<'_> {
             p.rect_filled(r, 3.0, mix(pal.paper, pal.type_, 0.14));
             let hot = v > 1.0;
             p.rect_filled(Rect::from_min_size(r.min, Vec2::new(r.width() * v.min(1.0), r.height())), 3.0, if hot { pal.ink } else { pal.type_ });
+        }
+        let fine = self.p.link.fine.load(Relaxed);
+        let r = self.dot(self.ui.id().with("fine"), fine, "Fine", Pos2::new(1024.0, 42.0));
+        if r.clicked() {
+            self.p.link.fine.store(!fine, Relaxed);
+        }
+        if r.hovered() {
+            self.s.hint = "The cleanest sound, at four times the sample rate. Switch it off to spare the processor; bounces always use it.";
         }
         let n = self.s.glimpse.voices;
         let text = if n == 1 { "1 voice".to_string() } else { format!("{n} voices") };

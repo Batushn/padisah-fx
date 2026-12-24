@@ -1,7 +1,7 @@
 use super::*;
 use crate::fx::spec::FxKind;
 use crate::names::{LoopMode, OscKind, Warp};
-use crate::patch::{Audio, Dest, Patch, Source};
+use crate::patch::{Audio, Corner, Dest, Patch, Source};
 use crate::spec::{env, filter, lfo, osc, ENV};
 use spec::{e, f, o};
 
@@ -462,8 +462,15 @@ fn moving_controls_leave_no_steps() {
     combed.set("f1_on", 1.0).set("f1_kind", crate::names::FilterKind::Comb2.index() as f32).set("f1_var", 50.0);
     let mut fx = sine();
     let uid = fx.add_fx(0, FxKind::Compressor);
+    // from the knobs to an oscillator more, a filter and another place
+    let mut pad = sine();
+    let mut there = pad.clone();
+    there.set("a_pan", 40.0).set("a_level", 0.4).set("f1_on", 1.0).set("f1_cutoff", 0.3).set("b_on", 1.0).set("b_level", 0.5).set("b_pos", 32.0).set("b_coarse", 12.0);
+    for c in [1, 3] {
+        pad.corners[c] = Some(Corner::off(&pad, &there, "There"));
+    }
     let gain = FxKind::Compressor.params().iter().position(|p| p.spec.id == "gain").unwrap();
-    for (what, p, dest) in [("pan", &sine(), dest("a_pan")), ("width", &wide, dest("a_width")), ("balance", &split, dest("a_balance")), ("direct", &side, dest("direct")), ("sub pan", &sub, dest("sub_pan")), ("comb", &combed, dest("f1_reso")), ("effect", &fx, Dest::Fx { uid, param: gain })] {
+    for (what, p, dest) in [("pan", &sine(), dest("a_pan")), ("width", &wide, dest("a_width")), ("balance", &split, dest("a_balance")), ("direct", &side, dest("direct")), ("sub pan", &sub, dest("sub_pan")), ("morph", &pad, dest("morph_x")), ("comb", &combed, dest("f1_reso")), ("effect", &fx, Dest::Fx { uid, param: gain })] {
         let mut p = p.clone();
         p.set("lfo1_sync", 0.0).set("lfo1_rate", 4.0);
         p.modulate(Src::lfo(0), dest, 60.0);
@@ -505,4 +512,124 @@ fn sounds_in_the_matrix_work_at_audio_rate() {
     cut.set("f1_on", 1.0).set("f1_cutoff", crate::spec::cutoff_knob(300.0));
     cut.modulate(Src::OSC_A.next(1), Dest::Param(filter(0, f::CUTOFF)), 25.0);
     assert!(tone(&play(&cut), 980.0) > -45.0, "{}", tone(&play(&cut), 980.0));
+}
+
+#[test]
+fn the_morph_pad_goes_from_sound_to_sound() {
+    use crate::fx::spec::MIX;
+    let mut p = Patch::default();
+    p.values[osc(0, o::RAND)] = 0.0;
+    let uid = p.add_fx(0, FxKind::Distortion);
+    p.module_mut(uid).unwrap().values[MIX] = 0.0;
+    let mut q = p.clone();
+    q.values[filter(0, f::ON)] = 1.0;
+    q.values[filter(0, f::CUTOFF)] = 0.45;
+    q.values[osc(0, o::LEVEL)] = 0.9;
+    q.module_mut(uid).unwrap().values[MIX] = 100.0;
+    p.corners[1] = Some(Corner::of(&q, "There"));
+    let sound = |p: &Patch, x: f32, y: f32| {
+        let mut s = synth(p);
+        s.jump(EXTRA + x::MORPH_X, x);
+        s.jump(EXTRA + x::MORPH_Y, y);
+        s.note_on(45, 0, -1, 0.8);
+        run(&mut s, 0.3)
+    };
+    let apart = |a: &[[f32; 2]], b: &[[f32; 2]]| rms(&a.iter().zip(b).map(|(a, b)| [a[0] - b[0], a[1] - b[1]]).collect::<Vec<_>>()) - rms(b);
+    let (home, there) = (sound(&p, 50.0, 50.0), sound(&p, 100.0, 100.0));
+    assert!(apart(&home, &sound(&Patch { corners: Default::default(), ..p.clone() }, 0.0, 0.0)) < -90.0, "the middle is the knobs");
+    assert!(apart(&there, &sound(&q, 50.0, 50.0)) < -60.0, "the corner is the other sound: {}", apart(&there, &sound(&q, 50.0, 50.0)));
+    assert!(apart(&home, &there) > -10.0);
+    assert!(apart(&sound(&p, 0.0, 0.0), &home) < -90.0, "an empty corner is the knobs too");
+
+    // a voice can go there by itself, as hard as the key was struck
+    p.velocity = crate::patch::Curve::line();
+    p.modulate(Src::VELOCITY, Dest::Param(EXTRA + x::MORPH_X), 50.0);
+    p.modulate(Src::VELOCITY, Dest::Param(EXTRA + x::MORPH_Y), 50.0);
+    let mut s = synth(&p);
+    s.note_on(45, 0, -1, 1.0);
+    let hard = run(&mut s, 0.3);
+    assert!(apart(&hard, &there) < -40.0, "{}", apart(&hard, &there));
+}
+
+#[test]
+fn chords_are_pure_when_asked() {
+    let p = Patch::default();
+    let third = |pure: f32| {
+        let mut p = p.clone();
+        p.values[EXTRA + x::PURE] = pure;
+        let mut s = synth(&p);
+        for k in [48, 52, 55] {
+            s.note_on(k, 0, -1, 0.8);
+        }
+        run(&mut s, 0.1);
+        let g = s.glimpse();
+        // cents from the root up
+        (g.pure[4].unwrap() - g.pure[0].unwrap()) * 100.0
+    };
+    assert_eq!(third(0.0), 0.0);
+    assert!((third(100.0) + 13.69).abs() < 0.02 && (third(50.0) + 6.84).abs() < 0.02);
+
+    // the fifth harmonic of the root and the fourth of the third stop beating
+    let beats = |pure: f32| {
+        let mut p = p.clone();
+        p.values[EXTRA + x::PURE] = pure;
+        p.values[osc(0, o::RAND)] = 0.0;
+        let mut s = synth(&p);
+        s.note_on(48, 0, -1, 0.8);
+        s.note_on(52, 0, -1, 0.8);
+        let x = run(&mut s, 2.0);
+        let at = 5.0 * 130.81;
+        let level = |from: usize| {
+            let (a, b) = x[from..from + 4800].iter().enumerate().fold((0.0f64, 0.0f64), |m, (i, v)| {
+                let t = std::f64::consts::TAU * at * i as f64 / RATE as f64;
+                let v = v[0] as f64 * (std::f64::consts::PI * i as f64 / 4800.0).sin().powi(2);
+                (m.0 + v * t.cos(), m.1 + v * t.sin())
+            });
+            (a * a + b * b).sqrt()
+        };
+        let l: Vec<f64> = (2..18).map(|k| level(k * 4800)).collect();
+        l.iter().fold(0.0f64, |m, v| m.max(*v)) / l.iter().fold(f64::MAX, |m, v| m.min(*v))
+    };
+    let (keyboard, pure) = (beats(0.0), beats(100.0));
+    assert!(keyboard > 2.0 && pure < 1.3, "{keyboard:.2} {pure:.2}");
+}
+
+#[test]
+fn living_voices_wander_a_little() {
+    let mut p = Patch::default();
+    p.values[EXTRA + x::ALIVE] = 100.0;
+    let mut s = synth(&p);
+    s.note_on(60, 0, -1, 0.8);
+    s.note_on(64, 0, -1, 0.8);
+    let (mut lo, mut hi) = (f32::MAX, f32::MIN);
+    for _ in 0..200 {
+        run(&mut s, 0.05);
+        let d = s.glimpse().drift[0];
+        (lo, hi) = (lo.min(d), hi.max(d));
+    }
+    assert!(hi - lo > 0.8 && hi < 8.5 && lo > -8.5, "{lo} to {hi} cents");
+    assert_ne!(s.glimpse().drift[0], s.glimpse().drift[1]);
+}
+
+/// What the morph page sets up when a path is drawn on the pad.
+#[test]
+fn a_path_leads_the_pad() {
+    let mut p = Patch::default();
+    p.lfos[8].path = vec![[0.2, 0.7], [0.8, 0.7], [0.2, 0.7]];
+    p.set("lfo9_kind", crate::names::LfoKind::Path.index() as f32).set("lfo9_mode", 0.0).set("lfo9_mono", 1.0);
+    for (src, d) in [(Src::lfo(8), x::MORPH_X), (Src(48), x::MORPH_Y)] {
+        let s = p.modulate(src, Dest::Param(EXTRA + d), 100.0).unwrap();
+        p.slots[s].bipolar = true;
+    }
+    let mut s = synth(&p);
+    s.note_on(60, 0, -1, 0.8);
+    let (mut lo, mut hi) = (1.0f32, 0.0f32);
+    for _ in 0..300 {
+        run(&mut s, 0.01);
+        let mut at = [0.0; 2];
+        s.show_moves(|k, v| at[k] = v, |_, _| {});
+        assert!((at[1] - 0.7).abs() < 0.01, "{at:?}");
+        (lo, hi) = (lo.min(at[0]), hi.max(at[0]));
+    }
+    assert!(lo < 0.25 && hi > 0.75, "{lo} {hi}");
 }

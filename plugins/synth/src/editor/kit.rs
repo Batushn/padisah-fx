@@ -209,7 +209,10 @@ impl<'a> Kit<'a> {
     }
 
     pub fn unmodulate(&self, slot: usize) {
-        self.edit(|p| p.slots[slot] = Slot::default());
+        self.edit(|p| {
+            p.slots[slot] = Slot::default();
+            p.corners_put(spec::AMOUNT + slot, 0.0);
+        });
         self.put_param(spec::AMOUNT + slot, 0.0);
     }
 
@@ -218,9 +221,27 @@ impl<'a> Kit<'a> {
         let seen = &self.p.link.seen;
         match d {
             Dest::None => None,
-            Dest::Param(i) => self.live.targets.iter().position(|t| *t == i).map(|k| take(&seen.moved[k])),
-            Dest::Fx { uid, param } => self.live.fx_targets.iter().position(|t| *t == (uid, param)).map(|k| (self.norm(d) + take(&seen.fx_moved[k])).clamp(0.0, 1.0)),
+            Dest::Param(i) => self.live.targets.iter().position(|t| *t == i).map(|k| take(&seen.moved[k])).or_else(|| {
+                let to = self.s.mixed.as_ref()?.0[i];
+                ((to - self.norm(d)).abs() > 2e-3).then_some(to)
+            }),
+            Dest::Fx { uid, param } => {
+                let home = self.norm(d);
+                let at = self.mixed_fx(uid, param).unwrap_or(home);
+                let by = self.live.fx_targets.iter().position(|t| *t == (uid, param)).map(|k| take(&seen.fx_moved[k]));
+                (by.is_some() || (at - home).abs() > 2e-3).then(|| (at + by.unwrap_or(0.0)).clamp(0.0, 1.0))
+            }
         }
+    }
+
+    /// Where the morph pad has a control of an effect.
+    fn mixed_fx(&self, uid: u32, param: usize) -> Option<f32> {
+        let (_, w) = self.s.mixed.as_ref()?;
+        let m = self.patch.module(uid)?;
+        let d = Dest::Fx { uid, param };
+        let c = crate::program::fx_corners(&self.patch, m);
+        let s = self.spec(d)?;
+        Some(s.norm(crate::program::fx_blend(&c, w, param, s, self.value(d))))
     }
 
     /// A 0..1 value that eases on and off.
@@ -364,8 +385,14 @@ impl<'a> Kit<'a> {
 
     /// How far the matrix moves a knob, and a dot where it is now.
     fn rings(&mut self, p: &Painter, d: Dest, c: Pos2, r: f32, v: f32) {
-        let Some(slots) = self.s.mods.get(&d).cloned() else { return };
         let red = self.pal.ink;
+        let Some(slots) = self.s.mods.get(&d).cloned() else {
+            // only the morph pad moves it
+            if let Some(m) = self.moved(d) {
+                p.circle_filled(c + Vec2::angled(START + SWEEP * m) * (r - 4.0), 2.6, red);
+            }
+            return;
+        };
         for (n, k) in slots.iter().take(3).enumerate() {
             let a = self.val(spec::AMOUNT + k) / 100.0;
             let (lo, hi) = if self.patch.slots[*k].bipolar { (v - a.abs() * 0.5, v + a.abs() * 0.5) } else { (v.min(v + a), v.max(v + a)) };
@@ -400,15 +427,14 @@ impl<'a> Kit<'a> {
         let hot = self.glide(resp.id.with("hot"), resp.hovered() || resp.dragged(), 0.06);
         let pal = self.pal;
         let p = self.paint();
-        p.rect_filled(rect, 6.0, mix(pal.paper, pal.type_, 0.09 + 0.08 * hot));
+        p.rect_filled(rect, 6.0, mix(pal.paper, pal.type_, 0.16 + 0.08 * hot));
         // a line along the bottom shows where the knob is
         let n = self.norm(d);
         let y = rect.max.y - 1.5;
         let (x0, w) = (rect.min.x + 5.0, rect.width() - 10.0);
         let from = if s.min < 0.0 { s.norm(0.0) } else { 0.0 };
         p.line_segment([Pos2::new(x0 + w * from.min(n), y), Pos2::new(x0 + w * from.max(n) + 0.5, y)], stroke(2.0, pal.type_));
-        if self.s.mods.contains_key(&d) {
-            let m = self.moved(d).unwrap_or(n);
+        if let Some(m) = self.moved(d) {
             p.circle_filled(Pos2::new(x0 + w * m, y), 2.8, pal.ink);
         }
         fit(&p, Pos2::new(rect.center().x, rect.min.y + 9.0), label, 10.5, pal.soft(), rect.width() - 4.0, false);
@@ -482,7 +508,7 @@ impl<'a> Kit<'a> {
         let hot = self.glide(resp.id.with("hot"), resp.hovered(), 0.06);
         let pal = self.pal;
         let p = self.paint();
-        let (back, front) = if dark { (mix(pal.type_, pal.paper, 0.12 + 0.14 * hot), pal.paper) } else { (mix(pal.paper, pal.type_, 0.1 + 0.1 * hot), pal.type_) };
+        let (back, front) = if dark { (mix(pal.type_, pal.paper, 0.12 + 0.14 * hot), pal.paper) } else { (mix(pal.paper, pal.type_, 0.17 + 0.1 * hot), pal.type_) };
         p.rect_filled(rect, rect.height() * 0.5, back);
         let a = Pos2::new(rect.max.x - 12.0, rect.center().y);
         p.add(Shape::convex_polygon(vec![a + Vec2::new(-3.5, -2.0), a + Vec2::new(3.5, -2.0), a + Vec2::new(0.0, 2.5)], front, egui::Stroke::NONE));
@@ -567,7 +593,7 @@ impl<'a> Kit<'a> {
         let hot = self.glide(resp.id.with("hot"), resp.hovered(), 0.06);
         let pal = self.pal;
         let p = self.paint();
-        let (back, front) = if solid { (mix(pal.type_, pal.paper, 0.18 * hot), pal.paper) } else { (mix(pal.paper, pal.type_, 0.1 + 0.12 * hot), pal.type_) };
+        let (back, front) = if solid { (mix(pal.type_, pal.paper, 0.18 * hot), pal.paper) } else { (mix(pal.paper, pal.type_, 0.18 + 0.1 * hot), pal.type_) };
         p.rect_filled(rect, rect.height() * 0.5, back);
         fit(&p, rect.center(), label, 13.0, front, rect.width() - 10.0, true);
         if resp.hovered() {

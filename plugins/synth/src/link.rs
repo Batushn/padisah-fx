@@ -60,6 +60,10 @@ pub struct Seen {
     osc: [AtomicU32; OSCS],
     amp: AtomicU32,
     peak: [AtomicU32; 2],
+    pure: [AtomicU32; 12],
+    drift: [AtomicU32; 8],
+    polish: [AtomicU32; 3],
+    tempo: AtomicU32,
     /// Knob positions after modulation, by [`Live::targets`].
     pub moved: Vec<AtomicU32>,
     pub fx_moved: Vec<AtomicU32>,
@@ -94,6 +98,10 @@ impl Seen {
             osc: Default::default(),
             amp: AtomicU32::new(0),
             peak: Default::default(),
+            pure: Default::default(),
+            drift: Default::default(),
+            polish: Default::default(),
+            tempo: AtomicU32::new(120f32.to_bits()),
             moved: zeros(spec::SLOTS),
             fx_moved: zeros(spec::SLOTS),
             scope: zeros(SCOPE),
@@ -112,6 +120,11 @@ impl Seen {
             put(a, v);
         }
         put(&self.amp, g.amp);
+        put(&self.tempo, g.tempo);
+        // no number means the note isn't there
+        self.pure.iter().zip(g.pure).for_each(|(a, v)| put(a, v.unwrap_or(f32::NAN)));
+        self.drift.iter().zip(g.drift).for_each(|(a, v)| put(a, v));
+        self.polish.iter().zip(g.polish).for_each(|(a, v)| put(a, v));
         for (a, v) in self.peak.iter().zip(g.peak) {
             if v > take(a) {
                 put(a, v);
@@ -142,6 +155,10 @@ impl Seen {
             lfo: std::array::from_fn(|i| take(&self.lfo[i])),
             osc: std::array::from_fn(|i| take(&self.osc[i])),
             amp: take(&self.amp),
+            pure: std::array::from_fn(|i| Some(take(&self.pure[i])).filter(|v| !v.is_nan() && self.voices.load(Relaxed) > 0)),
+            drift: std::array::from_fn(|i| take(&self.drift[i])),
+            polish: std::array::from_fn(|i| take(&self.polish[i])),
+            tempo: take(&self.tempo),
             peak: std::array::from_fn(|i| f32::from_bits(self.peak[i].swap(0, Relaxed))),
         }
     }

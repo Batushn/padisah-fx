@@ -84,8 +84,10 @@ pub fn section(i: usize) -> &'static str {
         "Macros"
     } else if i < spec::ARP {
         "Routing"
-    } else if i < spec::AMOUNT {
+    } else if i < spec::EXTRA {
         "Arp"
+    } else if i < spec::AMOUNT {
+        "Morph"
     } else {
         "Matrix"
     }

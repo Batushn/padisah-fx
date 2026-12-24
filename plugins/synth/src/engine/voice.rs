@@ -9,7 +9,7 @@ use super::MAX_BLOCK;
 use crate::names::*;
 use crate::patch::{bent, Src};
 use crate::program::{look, Fast, Program, Route, Target};
-use crate::spec::{self, e, f, g, l, n, o, r, s, ENVS, FILTERS, LFOS, MACRO, MACROS, NOISE, OSCS, SOURCES, SUB};
+use crate::spec::{self, e, f, g, l, n, o, r, s, x, ENVS, EXTRA, FILTERS, LFOS, MACRO, MACROS, NOISE, OSCS, SOURCES, SUB};
 
 /// What each source of the matrix is worth right now.
 pub type Sources = [f32; Src::COUNT];
@@ -37,6 +37,8 @@ pub struct Shared<'a> {
     pub rate: f32,
     pub n: usize,
     pub channel: &'a [Channel; 16],
+    /// Semitones each note of the octave moves to make the chord pure.
+    pub pure: &'a [f32; 12],
 }
 
 /// Per-channel controls.
@@ -82,6 +84,12 @@ pub struct Voice {
     pub sources: Sources,
     slews: [f32; spec::SLOTS],
     luck: [f32; 6],
+    /// How this voice differs from the others, always, and what makes it
+    /// wander: where it is, on the way, and where to.
+    card: [f32; 6],
+    drift: [[f32; 3]; 4],
+    /// Semitones to the pure chord, eased.
+    pure: f32,
     rng: u32,
     was_amp: f32,
     /// How much of each source went where: the filters, then the four sums.
@@ -133,20 +141,24 @@ pub fn modulate(p: &Program, base: &[f32], norm: &[f32], src: &mut Sources, slew
     let specs = spec::specs();
     let mut moved = [0.0f32; spec::SLOTS];
     let mut stage = 0;
-    let commit = |stage: u8, moved: &mut [f32; spec::SLOTS], values: &mut [f32], src: &mut Sources| {
+    // knob positions on the way to a corner of the morph pad
+    let mut mixed = [0.0f32; spec::COUNT];
+    let mut away = false;
+    let mut commit = |stage: u8, moved: &mut [f32; spec::SLOTS], values: &mut [f32], src: &mut Sources| {
         for (k, t) in p.targets.iter().enumerate() {
-            let own = if (MACRO..MACRO + MACROS).contains(t) {
-                0
-            } else if *t >= spec::AMOUNT {
-                1
-            } else {
-                2
-            };
-            if own == stage && moved[k] != 0.0 {
-                values[*t] = specs[*t].value(norm[*t] + moved[k]);
-                if own == 0 {
+            if crate::program::stage(*t) == stage && moved[k] != 0.0 {
+                values[*t] = specs[*t].value(if away { mixed[*t] } else { norm[*t] } + moved[k]);
+                if (MACRO..MACRO + MACROS).contains(t) {
                     src[Src::makro(t - MACRO).0 as usize] = values[*t] / 100.0;
                 }
+            }
+        }
+        if let (0, Some(m)) = (stage, &p.morph) {
+            let w = m.weights(values[EXTRA + x::MORPH_X] / 100.0, values[EXTRA + x::MORPH_Y] / 100.0);
+            if w[4] < 1.0 {
+                away = true;
+                mixed.copy_from_slice(norm);
+                m.blend(&w, norm, &mut mixed, values);
             }
         }
     };
@@ -238,12 +250,36 @@ impl Voice {
             sources: [0.0; Src::COUNT],
             slews: [0.0; spec::SLOTS],
             luck: [0.5; 6],
+            card: [0.0; 6],
+            drift: [[0.0; 3]; 4],
+            pure: 0.0,
             rng: 1,
             was_amp: 0.0,
             gains: [[0.0; 6]; SOURCES],
             kill: 0.0,
             first: true,
         }
+    }
+
+    /// Which of the voices it is: no two are built quite alike.
+    pub fn set_card(&mut self, i: usize) {
+        let mut x = (i as u32 + 1).wrapping_mul(0x9e37_79b9);
+        for c in &mut self.card {
+            x ^= x << 13;
+            x ^= x >> 17;
+            x ^= x << 5;
+            *c = x as f32 / u32::MAX as f32 * 2.0 - 1.0;
+        }
+    }
+
+    /// How far it has wandered, in cents, for the editor.
+    pub fn wandered(&self) -> f32 {
+        self.astray(0) * 100.0
+    }
+
+    /// Semitones an oscillator (or the sub, 3) is off by itself.
+    fn astray(&self, i: usize) -> f32 {
+        self.values[EXTRA + x::ALIVE] / 100.0 * (0.03 * self.card[i] + 0.05 * self.drift[i][0])
     }
 
     /// For another rate; the voice must be silent.
@@ -299,6 +335,10 @@ impl Voice {
         self.active = true;
         self.key(key, channel, id, velocity, from, age);
         self.trigger(sh, turn);
+        for k in 0..self.drift.len() {
+            self.drift[k] = [self.roll() * 2.0 - 1.0; 3];
+        }
+        self.pure = sh.pure[key as usize % 12];
         // the matrix speaks before the oscillators choose where to begin
         self.values.copy_from_slice(sh.base);
         self.advance(sh, 0.0);
@@ -377,7 +417,7 @@ impl Voice {
     /// Moves envelopes and LFOs on and runs the matrix.
     fn advance(&mut self, sh: &Shared, dt: f32) {
         let v = &self.values;
-        let time = v[g::ENV_TIME] / 100.0 * 2f32.powf((self.luck[2] * 2.0 - 1.0) * v[g::R_ENV] / 100.0);
+        let time = v[g::ENV_TIME] / 100.0 * 2f32.powf((self.luck[2] * 2.0 - 1.0) * v[g::R_ENV] / 100.0 + self.card[4] * 0.2 * v[EXTRA + x::ALIVE] / 100.0);
         let env = |i: usize, square: bool| {
             let b = spec::env(i, 0);
             let sus = v[b + e::SUSTAIN];
@@ -411,7 +451,22 @@ impl Voice {
                 rng as f32 / u32::MAX as f32
             });
         }
+        // each voice wanders by itself, slowly
+        let mut dice = || {
+            rng ^= rng << 13;
+            rng ^= rng >> 17;
+            rng ^= rng << 5;
+            rng as f32 / u32::MAX as f32
+        };
+        for [at, way, to] in &mut self.drift {
+            if dice() < dt / 0.6 {
+                *to = dice() * 2.0 - 1.0;
+            }
+            *way += (*to - *way) * (dt * 2.0).min(1.0);
+            *at += (*way - *at) * (dt * 3.0).min(1.0);
+        }
         self.rng = rng;
+        self.pure += (sh.pure[self.key as usize % 12] - self.pure) * (1.0 - (-dt / 0.03).exp());
 
         // glide
         if self.glide_at < 1.0 {
@@ -498,8 +553,18 @@ impl Voice {
         let first = std::mem::take(&mut self.first);
         self.advance(sh, len as f32 / sh.rate);
         let p = sh.program;
+        // a wave between two frames breathes along
+        for i in 0..OSCS {
+            let alive = self.values[EXTRA + x::ALIVE] / 100.0;
+            if alive > 0.0 && self.values[spec::osc(i, o::SMOOTH)] > 0.5 {
+                let pos = &mut self.values[spec::osc(i, o::POS)];
+                *pos = (*pos + alive * 5.0 * self.drift[(i + 1) % 4][0]).clamp(0.0, 256.0);
+            }
+        }
         let v = &self.values;
         let ch = sh.channel[(self.channel & 15) as usize];
+        // where the key is, in tune with the others
+        let tuned = self.note + self.pure;
         let bend = if ch.bend >= 0.0 { ch.bend * v[g::BEND_UP] } else { ch.bend * v[g::BEND_DOWN] };
         let shared = v[g::TRANSPOSE] + bend + self.tuning;
         let hz = |note: f32| v[g::TUNING] * 2f32.powf((note - 69.0) / 12.0);
@@ -552,7 +617,7 @@ impl Voice {
         }
         let sub_on = v[SUB + s::ON] > 0.5 && (v[SUB + s::LEVEL] > 0.0 || wanted[4]);
         if sub_on {
-            let note = if v[SUB + s::TRACK] > 0.5 { self.note } else { 60.0 } + shared + 12.0 * v[SUB + s::OCT] + v[SUB + s::COARSE];
+            let note = if v[SUB + s::TRACK] > 0.5 { tuned } else { 60.0 } + shared + 12.0 * v[SUB + s::OCT] + v[SUB + s::COARSE] + self.astray(3);
             self.sub.render(&v[SUB..SUB + s::LEN], &p.sub, hz(note), sh.rate, len);
         } else if wanted[4] {
             self.sub.mono = [0.0; MAX_BLOCK];
@@ -582,8 +647,8 @@ impl Voice {
                 let x = Cross { next: &m1, other: &m2, noise: &self.noise.mono, sub: &self.sub.mono, filter: [&self.filter_mono[0], &self.filter_mono[1]] };
                 // the panel's spread: a little out of tune, a little to the side
                 let k = (self.luck[(i + 3) % 6] * 2.0 - 1.0, self.luck[(i + 1) % 6] * 2.0 - 1.0);
-                let add = shared + 12.0 * ov[o::OCT] + ov[o::SEMI] + ov[o::FINE] / 100.0 + ov[o::COARSE] + k.0 * v[g::R_DETUNE] / 100.0 * 0.25;
-                let note = if ov[o::TRACK] > 0.5 { self.note } else { 60.0 } + add;
+                let add = shared + 12.0 * ov[o::OCT] + ov[o::SEMI] + ov[o::FINE] / 100.0 + ov[o::COARSE] + k.0 * v[g::R_DETUNE] / 100.0 * 0.25 + self.astray(i);
+                let note = if ov[o::TRACK] > 0.5 { tuned } else { 60.0 } + add;
                 let pitch = self.push(p, |f| if let Fast::Pitch(k, range) = f { (k == i).then_some(range) } else { None }, len);
                 let tick = OscTick { level: level.as_ref(), pitch: pitch.as_ref(), v: ov, hz: hz(note), note, velocity: self.velocity, pan: ov[o::PAN] / 50.0 + k.1 * v[g::R_PAN] / 100.0 + self.pan, rate: sh.rate, n: len };
                 self.oscs[i].render(&tick, &p.oscs[i], &x);
@@ -679,6 +744,7 @@ impl Voice {
             let b = spec::filter(k, 0);
             let fv = &v[b..b + f::LEN];
             let mut cut = fv[f::CUTOFF] + (self.luck[4 - k] * 2.0 - 1.0) * v[g::R_CUTOFF] / 100.0 * 0.12;
+            cut += v[EXTRA + x::ALIVE] / 100.0 * (0.012 * self.card[5] + 0.014 * self.drift[3 - k][0]);
             if fv[f::TRACK] > 0.5 {
                 cut += (self.note + shared - 60.0) / 136.7;
             }

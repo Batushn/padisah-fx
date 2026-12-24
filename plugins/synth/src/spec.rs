@@ -417,6 +417,17 @@ pub mod a {
     pub const LEN: usize = 15;
 }
 
+/// What the synth does beyond the usual: where the morph pad stands, chords
+/// tuned pure, voices that drift, and a last polish on the output.
+pub mod x {
+    pub const MORPH_X: usize = 0;
+    pub const MORPH_Y: usize = 1;
+    pub const PURE: usize = 2;
+    pub const ALIVE: usize = 3;
+    pub const POLISH: usize = 4;
+    pub const LEN: usize = 5;
+}
+
 pub const OSCS: usize = 3;
 pub const FILTERS: usize = 2;
 pub const ENVS: usize = 4;
@@ -435,8 +446,9 @@ pub const LFO: usize = ENV + ENVS * e::LEN;
 pub const MACRO: usize = LFO + LFOS * l::LEN;
 pub const ROUTE: usize = MACRO + MACROS;
 pub const ARP: usize = ROUTE + SOURCES * r::LEN;
+pub const EXTRA: usize = ARP + a::LEN;
 /// The matrix amounts, so one modulation can scale another.
-pub const AMOUNT: usize = ARP + a::LEN;
+pub const AMOUNT: usize = EXTRA + x::LEN;
 pub const COUNT: usize = AMOUNT + SLOTS;
 
 pub const fn osc(i: usize, field: usize) -> usize {
@@ -453,6 +465,32 @@ pub const fn lfo(i: usize, field: usize) -> usize {
 }
 pub const fn route(i: usize, field: usize) -> usize {
     ROUTE + i * r::LEN + field
+}
+
+/// Whether the corners of the morph pad hold this parameter. What decides
+/// how the keys are played, what has to be loaded and the macros stay put.
+pub fn morphs(i: usize) -> bool {
+    if i < OSC {
+        return matches!(i, g::AMP | g::GLIDE | g::GLIDE_CURVE | g::DIRECT | g::BUS1 | g::BUS2 | g::ENV_TIME | g::LFO_TIME | g::R_PAN..=g::R_CUTOFF);
+    }
+    if i < NOISE {
+        return (i - OSC) % o::LEN != o::KIND;
+    }
+    !(MACRO..MACRO + MACROS).contains(&i) && !(ARP..AMOUNT).contains(&i)
+}
+
+/// Everything that can be switched off as a whole: its switch, the knob
+/// that says how loud it is, and all its parameters.
+pub fn blocks() -> [(usize, usize, std::ops::Range<usize>); 7] {
+    let a = |i: usize| (osc(i, o::ON), osc(i, o::LEVEL), osc(i, 0)..osc(i + 1, 0));
+    let c = |i: usize| (filter(i, f::ON), filter(i, f::MIX), filter(i, 0)..filter(i + 1, 0));
+    [a(0), a(1), a(2), (NOISE + n::ON, NOISE + n::LEVEL, NOISE..SUB), (SUB + s::ON, SUB + s::LEVEL, SUB..FILTER), c(0), c(1)]
+}
+
+/// The kinds of warp, whose first is none at all, and their amounts.
+pub fn warps() -> [(usize, usize); 6] {
+    let w = |i: usize, k: usize| (osc(i, [o::WARP1, o::WARP2][k]), osc(i, [o::AMT1, o::AMT2][k]));
+    [w(0, 0), w(0, 1), w(1, 0), w(1, 1), w(2, 0), w(2, 1)]
 }
 
 /// An envelope time knob reaches 32 s on a fifth-power law.
@@ -704,6 +742,13 @@ fn build() -> Vec<Spec> {
     b.lin("velo_to", "Velocity target", 0.0, 127.0, 0.0, Show::Num(0, ""));
 
     b.group("", "");
+    b.here(EXTRA);
+    b.lin("morph_x", "Morph left to right", 0.0, 100.0, 50.0, pct);
+    b.lin("morph_y", "Morph bottom to top", 0.0, 100.0, 50.0, pct);
+    b.lin("pure", "Pure chords", 0.0, 100.0, 0.0, pct);
+    b.lin("alive", "Alive", 0.0, 100.0, 0.0, pct);
+    b.lin("polish", "Polish", 0.0, 100.0, 0.0, pct);
+
     b.here(AMOUNT);
     for i in 0..SLOTS {
         b.lin(&format!("mod{}", i + 1), &format!("Mod {} amount", i + 1), -100.0, 100.0, 0.0, pct);
@@ -762,6 +807,7 @@ mod tests {
             (lfo(9, l::MONO), "lfo10_mono"),
             (route(5, r::BUS2), "f1_send2"),
             (ARP + a::VELO_TO, "arp_velo_to"),
+            (EXTRA + x::POLISH, "polish"),
             (AMOUNT + 63, "mod64"),
         ] {
             assert_eq!(specs()[i].id, id);

@@ -456,6 +456,69 @@ impl Module {
     }
 }
 
+/// A sound in a corner of the morph pad. A control it has no value for goes
+/// with the knob, whatever happens to that later.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Corner {
+    pub name: String,
+    /// It keeps every control, not only those that were different.
+    pub whole: bool,
+    /// By [`spec::specs`]; only those that [`spec::morphs`] names.
+    pub values: Vec<Option<f32>>,
+    /// By the number of the effect.
+    pub fx: Vec<(u32, Vec<Option<f32>>)>,
+}
+
+impl Corner {
+    /// A patch as it is, for good.
+    pub fn of(p: &Patch, name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            whole: true,
+            values: p.values.iter().enumerate().map(|(i, v)| spec::morphs(i).then_some(*v)).collect(),
+            fx: p.racks.iter().flatten().map(|m| (m.uid, m.values.iter().map(|v| Some(*v)).collect())).collect(),
+        }
+    }
+    /// Only what `p` has otherwise than `home`.
+    pub fn off(home: &Patch, p: &Patch, name: impl Into<String>) -> Self {
+        let mut c = Self::of(p, name);
+        c.whole = false;
+        c.values.iter_mut().zip(&home.values).for_each(|(v, h)| *v = v.filter(|v| v != h));
+        for (uid, v) in &mut c.fx {
+            if let Some(m) = home.module(*uid) {
+                v.iter_mut().zip(&m.values).for_each(|(v, h)| *v = v.filter(|v| v != h));
+            }
+        }
+        c
+    }
+    pub fn module(&self, uid: u32) -> Option<&Vec<Option<f32>>> {
+        self.fx.iter().find(|m| m.0 == uid).map(|m| &m.1)
+    }
+}
+
+/// How much of each corner (top left, top right, bottom left, bottom right)
+/// and of the knobs themselves a place on the pad is made of. The knobs sit
+/// in the middle; a corner without a sound is the knobs as well.
+pub fn morph_weights(x: f32, y: f32, there: [bool; 4]) -> [f32; 5] {
+    let (u, v) = (2.0 * x.clamp(0.0, 1.0) - 1.0, 2.0 * y.clamp(0.0, 1.0) - 1.0);
+    let (a, b) = (u.abs(), v.abs());
+    let mut w = [0.0; 5];
+    w[4] = (1.0 - a) * (1.0 - b);
+    let (right, down) = ((u > 0.0) as usize, (v < 0.0) as usize);
+    w[right + 2 * down] += a * b;
+    for k in 0..2 {
+        // the middle of an edge is half of both its corners
+        w[right + 2 * k] += 0.5 * a * (1.0 - b);
+        w[k + 2 * down] += 0.5 * b * (1.0 - a);
+    }
+    for c in 0..4 {
+        if !there[c] {
+            w[4] += std::mem::take(&mut w[c]);
+        }
+    }
+    w
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ArpNote {
     /// In beats.
@@ -493,6 +556,8 @@ pub struct Patch {
     pub keys: Curve,
     pub arp_notes: Vec<ArpNote>,
     pub arp_beats: f32,
+    /// The morph pad: top left, top right, bottom left, bottom right.
+    pub corners: [Option<Corner>; 4],
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -549,6 +614,7 @@ impl Default for Patch {
             keys: Curve::line(),
             arp_notes: Vec::new(),
             arp_beats: 4.0,
+            corners: Default::default(),
         }
     }
 }
@@ -630,7 +696,36 @@ impl Patch {
         let i = self.slots.iter().position(|s| !s.used())?;
         self.slots[i] = Slot { src, dest, ..Slot::default() };
         self.put(spec::AMOUNT + i, amount);
+        self.corners_put(spec::AMOUNT + i, amount);
         Some(i)
+    }
+
+    /// Has a control be the same everywhere on the morph pad, as for a line
+    /// of the matrix that is new or gone.
+    pub fn corners_put(&mut self, i: usize, v: f32) {
+        for c in self.corners.iter_mut().flatten() {
+            c.values[i] = c.whole.then_some(v);
+        }
+    }
+
+    /// The knobs as they sound with the pad at a place, back in its middle.
+    pub fn morphed(&self, x: f32, y: f32) -> Patch {
+        let mut p = self.clone();
+        if let Some(m) = crate::program::Morph::new(self) {
+            let w = m.weights(x, y);
+            let norm: Vec<f32> = spec::specs().iter().zip(&self.values).map(|(s, v)| s.norm(*v)).collect();
+            let mut at = norm.clone();
+            m.blend(&w, &norm, &mut at, &mut p.values);
+            for m in p.racks.iter_mut().flatten() {
+                let c = crate::program::fx_corners(self, m);
+                for (j, q) in m.kind.params().iter().enumerate() {
+                    m.values[j] = crate::program::fx_blend(&c, &w, j, &q.spec, m.values[j]);
+                }
+            }
+        }
+        p.values[spec::EXTRA + spec::x::MORPH_X] = 50.0;
+        p.values[spec::EXTRA + spec::x::MORPH_Y] = 50.0;
+        p
     }
 
     pub fn dest_name(&self, d: Dest) -> String {
@@ -710,6 +805,22 @@ struct File {
     arp_notes: Vec<ArpNote>,
     #[serde(skip_serializing_if = "Option::is_none")]
     arp_beats: Option<f32>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    corners: BTreeMap<usize, CornerFile>,
+}
+
+/// Only what differs from the knobs of the patch.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct CornerFile {
+    name: String,
+    #[serde(skip_serializing_if = "is_false")]
+    whole: bool,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    values: BTreeMap<String, f32>,
+    /// By `<effect>:<control>`.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    fx: BTreeMap<String, f32>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -814,6 +925,23 @@ impl From<Patch> for File {
                     .collect()
             })
             .collect();
+        let corners = p
+            .corners
+            .iter()
+            .enumerate()
+            .filter_map(|(i, c)| {
+                let c = c.as_ref()?;
+                let values = spec::specs().iter().enumerate().filter_map(|(i, s)| Some((s.id.clone(), c.values[i].filter(|v| *v != p.values[i])?))).collect();
+                let fx = p
+                    .racks
+                    .iter()
+                    .flatten()
+                    .filter_map(|m| Some((m, c.module(m.uid)?)))
+                    .flat_map(|(m, v)| m.kind.params().iter().zip(v).zip(&m.values).filter_map(move |((q, a), b)| Some((format!("{}:{}", m.uid, q.spec.id), a.filter(|a| a != b)?))))
+                    .collect();
+                Some((i + 1, CornerFile { name: c.name.clone(), whole: c.whole, values, fx }))
+            })
+            .collect();
         let used = |l: &[Source]| if l.iter().all(|s| s.is_empty()) { Vec::new() } else { l.to_vec() };
         File {
             format: "padisah-synth 1".into(),
@@ -828,6 +956,7 @@ impl From<Patch> for File {
             arp_beats: (!p.arp_notes.is_empty()).then_some(p.arp_beats),
             matrix,
             racks,
+            corners,
             name: p.name,
             author: p.author,
             about: p.about,
@@ -916,6 +1045,26 @@ impl From<File> for Patch {
                 fall: s.fall,
             };
         }
+        for (i, c) in f.corners {
+            if !(1..=4).contains(&i) {
+                continue;
+            }
+            let mut q = Patch { values: p.values.clone(), racks: p.racks.clone(), ..Patch::default() };
+            for (id, v) in c.values {
+                if let Some(i) = spec::find(&id).filter(|i| spec::morphs(*i)) {
+                    q.put(i, v);
+                }
+            }
+            for (id, v) in c.fx {
+                let Some((uid, id)) = id.split_once(':') else { continue };
+                let Some(m) = uid.parse().ok().and_then(|u| q.module_mut(u)) else { continue };
+                if let Some(k) = m.kind.param(id) {
+                    let s = &m.kind.params()[k].spec;
+                    m.values[k] = if v.is_finite() { v.clamp(s.min, s.max) } else { s.default };
+                }
+            }
+            p.corners[i - 1] = Some(if c.whole { Corner::of(&q, c.name) } else { Corner::off(&p, &q, c.name) });
+        }
         p
     }
 }
@@ -946,6 +1095,51 @@ mod tests {
         for (x, y) in a.channels.iter().flatten().zip(b.channels.iter().flatten()) {
             assert!((x - y).abs() < 1e-4);
         }
+    }
+
+    #[test]
+    fn the_pad_is_made_of_its_corners() {
+        let all = [true; 4];
+        for (x, y, want) in [(0.5, 0.5, [0.0, 0.0, 0.0, 0.0, 1.0]), (0.0, 1.0, [1.0, 0.0, 0.0, 0.0, 0.0]), (1.0, 1.0, [0.0, 1.0, 0.0, 0.0, 0.0]), (0.0, 0.0, [0.0, 0.0, 1.0, 0.0, 0.0]), (1.0, 0.5, [0.0, 0.5, 0.0, 0.5, 0.0])] {
+            assert_eq!(morph_weights(x, y, all), want, "{x} {y}");
+        }
+        for i in 0..100 {
+            let (x, y) = ((i as f32 * 0.37).fract(), (i as f32 * 0.61).fract());
+            assert!((morph_weights(x, y, [true, false, true, false]).iter().sum::<f32>() - 1.0).abs() < 1e-5);
+        }
+
+        let mut p = Patch::default();
+        let uid = p.add_fx(0, FxKind::Reverb);
+        let mut q = p.clone();
+        q.set("a_pos", 128.0).set("a_level", 0.25).set("b_on", 1.0).set("b_level", 0.8).set("macro1", 90.0).set("a_warp1", 3.0).set("a_amt1", 0.6);
+        q.module_mut(uid).unwrap().values[crate::fx::spec::MIX] = 100.0;
+        p.module_mut(uid).unwrap().values[crate::fx::spec::MIX] = 0.0;
+        p.corners[1] = Some(Corner::of(&q, "Loud"));
+        let back = Patch::from_json(&p.to_json()).unwrap();
+        assert_eq!(back.corners[1].as_ref().unwrap().fx, p.corners[1].as_ref().unwrap().fx);
+        assert_eq!(back.to_json(), p.to_json());
+
+        // all the way there it is that sound, except for the macros
+        let there = p.morphed(1.0, 1.0);
+        for id in ["a_pos", "a_level", "b_on", "b_level", "a_warp1", "a_amt1"] {
+            assert!((there.get(id) - q.get(id)).abs() < 1e-4, "{id}");
+        }
+        assert_eq!(there.get("macro1"), 0.0);
+        assert!((there.racks[0][0].values[crate::fx::spec::MIX] - 100.0).abs() < 1e-3);
+        // and what one end doesn't have fades in instead of popping up
+        let near = p.morphed(0.6, 0.6);
+        assert_eq!((near.get("b_on"), near.get("a_warp1")), (1.0, 3.0));
+        assert!(near.get("b_level") < 0.2 && near.get("a_amt1") < 0.15);
+        // the middle is the knobs
+        assert_eq!(p.morphed(0.5, 0.5).values, p.values);
+
+        // a corner that only knows what is different follows the rest
+        p.corners[1] = Some(Corner::off(&p, &q, "Off"));
+        let back = Patch::from_json(&p.to_json()).unwrap();
+        assert_eq!(back.corners, p.corners);
+        p.set("f1_reso", 80.0);
+        let there = p.morphed(1.0, 1.0);
+        assert!((there.get("f1_reso") - 80.0).abs() < 1e-3 && (there.get("a_pos") - 128.0).abs() < 1e-3);
     }
 
     #[test]

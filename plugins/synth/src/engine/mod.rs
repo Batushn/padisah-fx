@@ -10,6 +10,8 @@ pub mod env;
 pub mod filter;
 pub mod lfo;
 pub mod osc;
+pub mod polish;
+pub mod pure;
 pub mod shaper;
 pub mod spectral;
 pub mod voice;
@@ -18,10 +20,11 @@ use crate::fx::{self, FxTick};
 use crate::names::{LfoMode, OscKind};
 use crate::patch::Src;
 use crate::program::Program;
-use crate::spec::{self, g, l, ARP, LFOS, MACRO, MACROS, OSCS};
+use crate::spec::{self, g, l, x, ARP, EXTRA, LFOS, MACRO, MACROS, OSCS};
 use arp::{Arp, ArpEvent, Clock};
 use lfo::Lfo;
 use padisah_fx_dsp::oversample::{Oversampler, MAX_FACTOR};
+use polish::Polish;
 use voice::{lfo_set, modulate, Channel, Mix, Shared, Sources, Voice, BUS1, DIRECT, MAIN};
 
 /// The longest stretch rendered at once, in samples of the engine's rate.
@@ -57,6 +60,13 @@ pub struct Glimpse {
     pub peak: [f32; 2],
     /// Envelope 1 of the newest voice.
     pub amp: f32,
+    /// Semitones each held note of the octave is moved by, if there is one.
+    pub pure: [Option<f32>; 12],
+    /// Cents the first voices have wandered.
+    pub drift: [f32; 8],
+    /// What the polish takes away, in dB: two bands and the ceiling.
+    pub polish: [f32; 3],
+    pub tempo: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -121,6 +131,10 @@ pub struct Synth {
     levels: [f32; 3],
     /// What the output rests on, taken off below 3 Hz.
     rest: [f32; 2],
+    /// Semitones that make the chord pure, and the notes it was found for.
+    pure: [f32; 12],
+    chord: (u16, usize, f32),
+    polish: Polish,
 }
 
 impl Synth {
@@ -130,6 +144,8 @@ impl Synth {
         let base = spec::defaults();
         let norm: Vec<f32> = specs.iter().zip(&base).map(|(s, v)| s.norm(*v)).collect();
         let volume = base[g::VOLUME].powf(1.5);
+        let mut voices: Vec<Voice> = (0..POOL).map(|_| Voice::new(rate * factor as f32)).collect();
+        voices.iter_mut().enumerate().for_each(|(i, v)| v.set_card(i));
         Self {
             rate,
             factor,
@@ -139,7 +155,7 @@ impl Synth {
             global_values: base.clone(),
             base,
             moving: Vec::with_capacity(spec::COUNT),
-            voices: (0..POOL).map(|_| Voice::new(rate * factor as f32)).collect(),
+            voices,
             newest: 0,
             notes: 0,
             keys: Vec::with_capacity(128),
@@ -167,6 +183,9 @@ impl Synth {
             volume,
             levels: [1.0; 3],
             rest: [0.0; 2],
+            pure: [0.0; 12],
+            chord: (0, 0, 0.0),
+            polish: Polish::new(rate),
         }
     }
 
@@ -211,7 +230,8 @@ impl Synth {
     fn lend(&mut self) {
         for i in 0..OSCS {
             let b = spec::osc(i, 0);
-            if self.base[b + spec::o::ON] < 0.5 || OscKind::at(self.base[b + spec::o::KIND]) != OscKind::Spectral {
+            let on = self.base[b + spec::o::ON] > 0.5 || self.program.morph.as_ref().is_some_and(|m| m.any_on(b + spec::o::ON));
+            if !on || OscKind::at(self.base[b + spec::o::KIND]) != OscKind::Spectral {
                 continue;
             }
             for k in 0..POOL {
@@ -379,6 +399,7 @@ impl Synth {
         }
         let i = self.voices.iter().position(|v| !v.active).unwrap_or_else(|| (0..POOL).min_by_key(|i| self.voices[*i].age).unwrap());
         self.newest = i;
+        self.tune_chord(Some(key));
         self.fill_shared();
         let first = self.voices.iter().filter(|v| v.active).count() == 0 || !legato;
         if first {
@@ -399,6 +420,7 @@ impl Synth {
             rate,
             n: 0,
             channel: &self.channels,
+            pure: &self.pure,
         };
         let v = &mut self.voices[i];
         v.set_index(sounding as f32 / (poly - 1).max(1) as f32);
@@ -439,6 +461,7 @@ impl Synth {
                         rate: self.rate * self.factor as f32,
                         n: 0,
                         channel: &self.channels,
+                        pure: &self.pure,
                     };
                     self.voices[self.newest].trigger(&sh, self.notes as u32);
                 }
@@ -493,7 +516,26 @@ impl Synth {
         self.silent = [u32::MAX / 2; 4];
         self.last_pitch = None;
         self.rest = [0.0; 2];
+        self.polish.reset();
         self.global_sources = [0.0; Src::COUNT];
+    }
+
+    /// Finds the pure intervals for the keys that are down, and for one that
+    /// is just being struck. With none down the last chord rings on.
+    fn tune_chord(&mut self, new: Option<u8>) {
+        let amount = self.global_values[EXTRA + x::PURE] / 100.0;
+        let (mut notes, mut low) = (0u16, 255u8);
+        for k in self.voices.iter().filter(|v| v.active && v.held).map(|v| v.key).chain(new) {
+            notes |= 1 << (k % 12);
+            low = low.min(k);
+        }
+        let chord = (notes, low as usize % 12, amount);
+        if notes != 0 && chord != self.chord {
+            self.chord = chord;
+            self.pure = pure::tune(notes, chord.1).map(|cents| cents * amount / 100.0);
+        } else if amount == 0.0 {
+            self.pure = [0.0; 12];
+        }
     }
 
     fn fill_shared(&mut self) {
@@ -567,6 +609,7 @@ impl Synth {
         }
         self.beat += beats;
 
+        self.tune_chord(None);
         self.lend();
         let hot = n * self.factor;
         let rate = self.rate * self.factor as f32;
@@ -594,6 +637,7 @@ impl Synth {
             rate,
             n: hot,
             channel: &self.channels,
+            pure: &self.pure,
         };
         let mut any = false;
         for v in self.voices.iter_mut().filter(|v| v.active) {
@@ -613,6 +657,7 @@ impl Synth {
         self.fx_moves.fill(0.0);
         modulate(&self.program, &self.base, &self.norm, &mut src, &mut self.global_slews, dt, false, &mut self.global_values, Some(&mut self.fx_moves));
         let v = &self.global_values;
+        let place = self.program.morph.as_ref().map_or([0.0, 0.0, 0.0, 0.0, 1.0], |m| m.weights(v[EXTRA + x::MORPH_X] / 100.0, v[EXTRA + x::MORPH_Y] / 100.0));
 
         // back to the host's rate
         let mut out = [[[0.0f32; TICK]; 2]; 4];
@@ -646,7 +691,7 @@ impl Synth {
                 continue;
             }
             let [mut x, mut y] = out[k];
-            fx::run_rack(&mut self.program, rack, &tick, &self.fx_moves, &mut self.fx_values, &mut x[..n], &mut y[..n]);
+            fx::run_rack(&mut self.program, rack, &tick, &place, &self.fx_moves, &mut self.fx_values, &mut x[..n], &mut y[..n]);
             let to = match to.round() as usize {
                 1 => DIRECT,
                 2 if k == BUS1 => BUS1 + 1,
@@ -659,23 +704,29 @@ impl Synth {
             }
         }
         let [mut x, mut y] = out[MAIN];
-        fx::run_rack(&mut self.program, 0, &tick, &self.fx_moves, &mut self.fx_values, &mut x[..n], &mut y[..n]);
+        fx::run_rack(&mut self.program, 0, &tick, &place, &self.fx_moves, &mut self.fx_values, &mut x[..n], &mut y[..n]);
         let aim = v[g::VOLUME].max(0.0).powf(1.5);
         // lopsided drives and combs leave an offset behind, which only eats
         // headroom and clicks when notes end
         let slow = std::f32::consts::TAU * 3.0 / self.rate;
         for i in 0..n {
-            let g0 = self.volume + (aim - self.volume) * (i + 1) as f32 / n as f32;
             for (c, (o, (a, b))) in [(&mut l[i], (x[i], out[DIRECT][0][i])), (&mut r[i], (y[i], out[DIRECT][1][i]))].into_iter().enumerate() {
                 let s = a + b * level(0, i);
                 if s.is_finite() {
                     self.rest[c] += (s - self.rest[c]) * slow;
                 }
-                let s = (s - self.rest[c]) * g0;
+                let s = s - self.rest[c];
                 // far beyond full scale something has gone wrong: spare the ears
                 *o = if s.is_finite() { s.clamp(-8.0, 8.0) } else { 0.0 };
             }
         }
+        self.polish.shape(v[EXTRA + x::POLISH] / 100.0, l, r);
+        for i in 0..n {
+            let g0 = self.volume + (aim - self.volume) * (i + 1) as f32 / n as f32;
+            l[i] *= g0;
+            r[i] *= g0;
+        }
+        self.polish.ceiling(l, r);
         self.volume = aim;
         for (p, c) in self.peak.iter_mut().zip([&*l, &*r]) {
             *p = c.iter().fold(*p, |m, x| m.max(x.abs()));
@@ -696,8 +747,14 @@ impl Synth {
             rate: self.rate,
             n: 0,
             channel: &self.channels,
+            pure: &self.pure,
         };
+        let held = self.voices.iter().filter(|v| v.active && v.held).fold(0u16, |m, v| m | 1 << (v.key % 12));
         Glimpse {
+            pure: std::array::from_fn(|i| (held >> i & 1 == 1).then_some(self.pure[i])),
+            drift: std::array::from_fn(|i| if self.voices[i].active { self.voices[i].wandered() } else { 0.0 }),
+            polish: self.polish.taken(),
+            tempo: self.transport.tempo,
             voices: self.voices.iter().filter(|v| v.active && !v.is_dying()).count(),
             lfo: if v.active { v.lfo_positions(&sh) } else { [-1.0; LFOS] },
             osc: if v.active { v.osc_positions() } else { [-1.0; OSCS] },

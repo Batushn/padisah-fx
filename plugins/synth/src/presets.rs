@@ -4,7 +4,7 @@
 //! stays as in the initial patch.
 
 use crate::fx::spec::FxKind;
-use crate::patch::{shapes, Dest, Multi, Patch, Source, Src};
+use crate::patch::{shapes, Corner, Dest, Multi, Patch, Source, Src};
 use crate::{engine, instruments, spec, wave};
 use std::sync::OnceLock;
 
@@ -25,9 +25,10 @@ impl Factory {
         let p = Patch { name: self.name.into(), author: "Padisah".into(), about: self.about.into(), tags: vec![self.group.into()], ..Patch::default() };
         let mut r = Reader { p, macros: 0, bad: Vec::new() };
         // what moves something comes after everything it can move
-        let moves = |l: &&str| l.starts_with("mod:") || l.starts_with("macro:");
-        let lines = || self.text.lines().map(str::trim).filter(|l| !l.is_empty());
-        for line in lines().filter(|l| !moves(l)).chain(lines().filter(moves)) {
+        let order = |l: &&str| if l.starts_with("mod:") || l.starts_with("macro:") { 1 } else { 2 * l.starts_with("corner:") as u8 };
+        let mut lines: Vec<&str> = self.text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+        lines.sort_by_key(order);
+        for line in lines {
             if r.line(line).is_none() {
                 r.bad.push(format!("{}: {line}", self.name));
             }
@@ -106,6 +107,27 @@ impl Reader {
                     let i = fx_param(kind, id)?;
                     m.values[i] = kind.params()[i].spec.parse(value)?;
                 }
+            }
+            // a name, and what is different there, in parts like the lines here
+            "corner" => {
+                let mut parts = rest.split('|').map(str::trim);
+                let name = parts.next()?;
+                let mut there = Reader { p: Patch { corners: Default::default(), ..self.p.clone() }, macros: 0, bad: Vec::new() };
+                for part in parts {
+                    let (id, list) = part.split_once(':')?;
+                    let Some(kind) = FxKind::from_id(id) else {
+                        there.line(part)?;
+                        continue;
+                    };
+                    let m = there.p.racks.iter_mut().flatten().find(|m| m.kind == kind)?;
+                    for w in list.split(',') {
+                        let (id, value) = w.trim().split_once(' ')?;
+                        let i = fx_param(kind, id)?;
+                        m.values[i] = kind.params()[i].spec.parse(value)?;
+                    }
+                }
+                let i = self.p.corners.iter().position(|c| c.is_none())?;
+                self.p.corners[i] = Some(Corner::off(&self.p, &there.p, name));
             }
             "arp_notes" => {
                 // start, step of the chord, length and velocity, in sixteenths
@@ -194,6 +216,9 @@ impl Reader {
 }
 
 fn source(name: &str) -> Option<Src> {
+    if name == "LFO 1 Y" {
+        return Some(Src(40));
+    }
     Src::menu().into_iter().find(|s| s.name() == name)
 }
 

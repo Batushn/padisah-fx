@@ -200,15 +200,17 @@ impl Glue {
     }
 }
 
-/// Runs a rack over one tick.
-pub fn run_rack(p: &mut Program, rack: usize, t: &FxTick, moves: &[f32], scratch: &mut [f32], l: &mut [f32], r: &mut [f32]) {
+/// Runs a rack over one tick, with the morph pad at `place` (see
+/// [`crate::patch::morph_weights`]).
+pub fn run_rack(p: &mut Program, rack: usize, t: &FxTick, place: &[f32; 5], moves: &[f32], scratch: &mut [f32], l: &mut [f32], r: &mut [f32]) {
     let targets = &p.fx_targets;
     let list = &mut p.racks[rack];
     // the controls of every module first: knobs plus modulation, glided
     for (i, m) in list.iter_mut().enumerate() {
         let params = m.kind.params();
         for (j, q) in params.iter().enumerate() {
-            scratch[j] = m.knobs.get(j).clamp(q.spec.min, q.spec.max);
+            let v = m.knobs.get(j).clamp(q.spec.min, q.spec.max);
+            scratch[j] = crate::program::fx_blend(&m.corners, place, j, &q.spec, v);
         }
         for (k, x) in targets.iter().enumerate().filter(|(_, x)| x.rack == rack && x.module == i) {
             let s = &params[x.param].spec;

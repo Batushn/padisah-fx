@@ -24,7 +24,7 @@ fn play(prog: &mut Program, x: &[[f32; 2]]) -> Vec<[f32; 2]> {
     for b in x.chunks(TICK) {
         let mut l: Vec<f32> = b.iter().map(|v| v[0]).collect();
         let mut r: Vec<f32> = b.iter().map(|v| v[1]).collect();
-        run_rack(prog, 0, &t, &[], &mut scratch, &mut l, &mut r);
+        run_rack(prog, 0, &t, &[0.0, 0.0, 0.0, 0.0, 1.0], &[], &mut scratch, &mut l, &mut r);
         out.extend(l.iter().zip(&r).map(|(a, b)| [*a, *b]));
     }
     out
