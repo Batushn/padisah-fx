@@ -102,6 +102,9 @@ pub struct Browser {
     coming: Option<(Key2, Arc<Mutex<Option<Vec<Entry>>>>)>,
     /// What was loaded last.
     now: Option<What>,
+    /// How far down the list is, and whether to bring `now` into view.
+    down: f32,
+    reveal: bool,
     /// What a Serum preset has that plays differently here.
     notes: Vec<String>,
     /// The name being typed to save under.
@@ -364,12 +367,22 @@ impl Kit<'_> {
             }
         }
         let mut hit: Option<What> = None;
-        let now = self.s.browser.now.clone();
+        let now = self.current();
         let mut inner = self.ui.new_child(egui::UiBuilder::new().max_rect(body));
         inner.set_clip_rect(body);
         inner.spacing_mut().item_spacing = Vec2::ZERO;
         let salt = format!("{:?}", self.s.browser.place);
-        egui::ScrollArea::vertical().id_salt(("browse", salt)).auto_shrink([false, false]).show_rows(&mut inner, ROW, rows.len(), |ui, range| {
+        let mut area = egui::ScrollArea::vertical().id_salt(("browse", salt)).auto_shrink([false, false]);
+        if std::mem::take(&mut self.s.browser.reveal) {
+            let is = |i: usize| now.as_ref() == Some(&list[i].what);
+            if let Some(k) = rows.iter().position(|r| matches!(r, Ok((a, b)) if is(*a) || b.is_some_and(is))) {
+                let (y, now) = (k as f32 * ROW, self.s.browser.down);
+                if y < now || y + ROW > now + body.height() {
+                    area = area.vertical_scroll_offset((y - body.height() * 0.4).max(0.0));
+                }
+            }
+        }
+        let shown = area.show_rows(&mut inner, ROW, rows.len(), |ui, range| {
             for row in &rows[range] {
                 let (r, _) = ui.allocate_exact_size(Vec2::new(w - 14.0, ROW), Sense::hover());
                 let p = ui.painter().clone();
@@ -406,6 +419,7 @@ impl Kit<'_> {
                 }
             }
         });
+        self.s.browser.down = shown.state.offset.y;
         if let Some(w) = hit {
             self.take_entry(w);
         }
@@ -416,6 +430,12 @@ impl Kit<'_> {
                 self.step_preset(d);
             }
         }
+    }
+
+    /// What is playing, also when the host brought it back.
+    fn current(&self) -> Option<What> {
+        let named = || presets::list().iter().position(|f| f.name == self.patch.name).map(What::Factory);
+        self.s.browser.now.clone().or_else(named)
     }
 
     fn take_entry(&mut self, w: What) {
@@ -461,14 +481,16 @@ impl Kit<'_> {
         if order.is_empty() {
             return;
         }
+        let now = self.current();
         let b = &self.s.browser;
-        let at = b.now.as_ref().and_then(|n| order.iter().position(|i| b.list[*i].what == *n));
+        let at = now.and_then(|n| order.iter().position(|i| b.list[*i].what == n));
         let next = match at {
             Some(k) => (k as i32 + d).rem_euclid(order.len() as i32) as usize,
             None if d > 0 => 0,
             None => order.len() - 1,
         };
         let w = b.list[order[next]].what.clone();
+        self.s.browser.reveal = true;
         self.take_entry(w);
     }
 
@@ -678,8 +700,9 @@ impl Kit<'_> {
                 let sure = self.s.browser.doomed.as_ref().is_some_and(|(p, t)| *p == f && self.now - t < 3.0);
                 if self.button("delete", at(b.max.x - 90.0, foot - 8.0, 70.0, 28.0), if sure { "Really?" } else { "Delete" }, sure) {
                     if sure {
-                        if let Err(e) = std::fs::remove_file(&f) {
-                            self.say(e.to_string());
+                        match std::fs::remove_file(&f) {
+                            Ok(()) => self.say(format!("{} is deleted.", files::title(&f))),
+                            Err(e) => self.say(e.to_string()),
                         }
                         self.s.browser.doomed = None;
                         self.s.browser.now = None;

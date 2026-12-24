@@ -202,6 +202,13 @@ pub fn create(params: Arc<SynthParams>) -> Option<Box<dyn Editor>> {
 }
 
 fn poster(ui: &mut egui::Ui, set: &ParamSetter, p: &SynthParams, s: &mut View, pal: padisah_fx_ui::Palette, dt: f32) {
+    // the scroll bars, which are egui's
+    let v = ui.visuals_mut();
+    v.extreme_bg_color = mix(pal.paper, pal.type_, 0.25);
+    for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active] {
+        w.fg_stroke.color = pal.type_;
+        w.bg_fill = pal.type_;
+    }
     let now = ui.input(|i| i.time);
     let (patch, live) = (s.patch.clone(), s.live.clone());
     s.hint = "";

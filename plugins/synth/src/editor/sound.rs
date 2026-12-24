@@ -60,7 +60,7 @@ impl Kit<'_> {
                 if kind == OscKind::Sample {
                     self.knob(d(o::START), "Start", knob(0), dia);
                 } else {
-                    self.knob(d(o::RAND), "Rand phase", knob(0), dia);
+                    self.knob(d(o::RAND), "Random", knob(0), dia);
                 }
                 self.warp(i, o::WARP1, o::AMT1, "Warp 1", knob(1), dia);
                 self.warp(i, o::WARP2, o::AMT2, "Warp 2", knob(2), dia);
