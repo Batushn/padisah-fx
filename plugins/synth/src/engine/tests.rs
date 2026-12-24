@@ -424,3 +424,85 @@ fn speed() {
         println!("{name}: {:.1}% of a core", t.elapsed().as_secs_f32() / 4.0 * 100.0);
     }
 }
+
+/// How loud a sine at `hz` is in the left side, in dB of its amplitude.
+fn tone(x: &[[f32; 2]], hz: f32) -> f32 {
+    let n = x.len();
+    let (mut c, mut s, mut w) = (0.0f64, 0.0f64, 0.0f64);
+    for (i, v) in x.iter().enumerate() {
+        let e = 0.5 - 0.5 * (std::f64::consts::TAU * i as f64 / n as f64).cos();
+        let a = std::f64::consts::TAU * hz as f64 * i as f64 / RATE as f64;
+        c += v[0] as f64 * a.cos() * e;
+        s += v[0] as f64 * a.sin() * e;
+        w += e;
+    }
+    20.0 * (2.0 * (c * c + s * s).sqrt() / w).max(1e-9).log10() as f32
+}
+
+/// Nothing but a sine of oscillator A.
+fn sine() -> Patch {
+    let mut p = Patch::default();
+    p.set("a_pos", 32.0).set("a_rand", 0.0);
+    p
+}
+
+/// The steps from one tick to the next would sound at 3 kHz and around.
+#[test]
+fn moving_controls_leave_no_steps() {
+    let dest = |id: &str| Dest::Param(spec::find(id).unwrap());
+    let mut wide = sine();
+    wide.set("a_unison", 2.0).set("a_detune", 0.0);
+    let mut split = sine();
+    split.set("a_balance", 50.0).set("f1_on", 1.0).set("f1_cutoff", 0.3);
+    let mut side = sine();
+    side.set("a_to", 2.0);
+    let mut sub = sine();
+    sub.set("sub_on", 1.0).set("a_level", 0.0);
+    let mut combed = sine();
+    combed.set("f1_on", 1.0).set("f1_kind", crate::names::FilterKind::Comb2.index() as f32).set("f1_var", 50.0);
+    let mut fx = sine();
+    let uid = fx.add_fx(0, FxKind::Compressor);
+    let gain = FxKind::Compressor.params().iter().position(|p| p.spec.id == "gain").unwrap();
+    for (what, p, dest) in [("pan", &sine(), dest("a_pan")), ("width", &wide, dest("a_width")), ("balance", &split, dest("a_balance")), ("direct", &side, dest("direct")), ("sub pan", &sub, dest("sub_pan")), ("comb", &combed, dest("f1_reso")), ("effect", &fx, Dest::Fx { uid, param: gain })] {
+        let mut p = p.clone();
+        p.set("lfo1_sync", 0.0).set("lfo1_rate", 4.0);
+        p.modulate(Src::lfo(0), dest, 60.0);
+        let mut s = synth(&p);
+        s.note_on(57, 0, -1, 1.0);
+        run(&mut s, 0.1);
+        let x = run(&mut s, 1.0);
+        let steps = tone(&x, 3000.0 - 220.0).max(tone(&x, 3000.0 + 220.0));
+        assert!(steps < tone(&x, 220.0) - 85.0, "{what}: {steps} dB against {}", tone(&x, 220.0));
+    }
+}
+
+/// An oscillator on another's level or on a cutoff works at every sample:
+/// 1200 Hz on 220 Hz make 980 and 1420.
+#[test]
+fn sounds_in_the_matrix_work_at_audio_rate() {
+    let note = |hz: f32| 69.0 + 12.0 * (hz / 440.0).log2() - 57.0;
+    let mut p = sine();
+    p.set("b_on", 1.0).set("b_level", 0.0).set("b_pos", 32.0).set("b_coarse", note(1200.0)).set("b_to", 1.0);
+    let play = |p: &Patch| {
+        let mut s = synth(p);
+        s.note_on(57, 0, -1, 1.0);
+        run(&mut s, 0.1);
+        run(&mut s, 0.5)
+    };
+    let before = tone(&play(&p), 980.0);
+    let mut am = p.clone();
+    am.modulate(Src::OSC_A.next(1), Dest::Param(osc(0, o::LEVEL)), 25.0);
+    let x = play(&am);
+    assert!(before < -80.0 && tone(&x, 980.0) > -35.0 && tone(&x, 1420.0) > -35.0, "{before} {} {}", tone(&x, 980.0), tone(&x, 1420.0));
+    assert!((tone(&x, 980.0) - tone(&x, 1420.0)).abs() < 1.0);
+    let mut fm = p.clone();
+    fm.modulate(Src::OSC_A.next(1), Dest::Param(osc(0, o::COARSE)), 3.0);
+    // bending both ways by the same interval lifts the pitch a little
+    let x = play(&fm);
+    let side = (965..=982).map(|hz| tone(&x, hz as f32)).fold(-200.0, f32::max);
+    assert!(side > -50.0, "{side}");
+    let mut cut = p.clone();
+    cut.set("f1_on", 1.0).set("f1_cutoff", crate::spec::cutoff_knob(300.0));
+    cut.modulate(Src::OSC_A.next(1), Dest::Param(filter(0, f::CUTOFF)), 25.0);
+    assert!(tone(&play(&cut), 980.0) > -45.0, "{}", tone(&play(&cut), 980.0));
+}

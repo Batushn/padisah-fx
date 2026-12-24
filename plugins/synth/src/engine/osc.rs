@@ -63,6 +63,9 @@ struct Spread {
     at: [f32; MAX_UNISON],
     /// Gain of the mono signal per voice.
     mono: f32,
+    /// The gains the last block ended with, to glide from.
+    was: [[f32; 2]; MAX_UNISON],
+    moving: bool,
 }
 
 /// How much louder or quieter a stack of voices is than one, in dB.
@@ -72,13 +75,38 @@ fn stack_db(n: usize) -> f32 {
 
 impl Spread {
     fn new() -> Self {
-        Self { key: [f32::NAN; 9], count: 1, ratio: [1.0; MAX_UNISON], left: [1.0; MAX_UNISON], right: [1.0; MAX_UNISON], at: [0.0; MAX_UNISON], mono: 1.0 }
+        Self { key: [f32::NAN; 9], count: 1, ratio: [1.0; MAX_UNISON], left: [1.0; MAX_UNISON], right: [1.0; MAX_UNISON], at: [0.0; MAX_UNISON], mono: 1.0, was: [[1.0; 2]; MAX_UNISON], moving: false }
     }
 
-    fn update(&mut self, v: &[f32], pan: f32, dice: &[f32; MAX_UNISON]) {
+    /// Left and right gain of voice `u`, and what each sample of a block of
+    /// `n` adds to them.
+    #[inline(always)]
+    fn gains(&self, u: usize, n: usize) -> ([f32; 2], [f32; 2]) {
+        let (a, b) = (self.was[u], [self.left[u], self.right[u]]);
+        if self.moving {
+            (a, [(b[0] - a[0]) / n as f32, (b[1] - a[1]) / n as f32])
+        } else {
+            (b, [0.0; 2])
+        }
+    }
+
+    fn update(&mut self, v: &[f32], pan: f32, dice: &[f32; MAX_UNISON], fresh: bool) {
+        for u in 0..self.count {
+            self.was[u] = [self.left[u], self.right[u]];
+        }
+        let before = self.count;
+        self.moving = self.set(v, pan, dice);
+        // voices that weren't there have nothing to glide from
+        for u in if fresh { 0 } else { before }..self.count {
+            self.was[u] = [self.left[u], self.right[u]];
+        }
+    }
+
+    /// Whether anything changed.
+    fn set(&mut self, v: &[f32], pan: f32, dice: &[f32; MAX_UNISON]) -> bool {
         let key = [v[o::UNISON], v[o::DETUNE], v[o::RANGE], v[o::MODE], v[o::STACK], v[o::BLEND], v[o::WIDTH], pan, dice[0]];
         if key == self.key {
-            return;
+            return false;
         }
         self.key = key;
         let n = (v[o::UNISON].round() as usize).clamp(1, MAX_UNISON);
@@ -140,6 +168,7 @@ impl Spread {
             self.right[i] = r * gains[i] * total;
         }
         self.mono = 1.0 / (n as f32).sqrt();
+        true
     }
 }
 
@@ -273,6 +302,10 @@ pub struct OscTick<'a> {
     pub pan: f32,
     pub rate: f32,
     pub n: usize,
+    /// Sounds that move the level (in parts of the knob) and the pitch (in
+    /// semitones) at every sample.
+    pub level: Option<&'a [f32; MAX_BLOCK]>,
+    pub pitch: Option<&'a [f32; MAX_BLOCK]>,
 }
 
 impl Default for Osc {
@@ -408,7 +441,7 @@ impl Osc {
         self.left[..n].fill(0.0);
         self.right[..n].fill(0.0);
         self.mono[..n].fill(0.0);
-        self.spread.update(t.v, t.pan, &self.dice);
+        self.spread.update(t.v, t.pan, &self.dice, self.fresh);
         let now = Glide { pos: t.v[o::POS], amt: [t.v[o::AMT1], t.v[o::AMT2]], level: t.v[o::LEVEL] * t.v[o::LEVEL] };
         if self.fresh {
             self.was = now;
@@ -425,7 +458,11 @@ impl Osc {
         }
         let (a, b) = (self.was.level, now.level);
         for i in 0..n {
-            let g = a + (b - a) * (i + 1) as f32 / n as f32;
+            let mut g = a + (b - a) * (i + 1) as f32 / n as f32;
+            if let Some(m) = t.level {
+                g = (g.sqrt() + m[i]).clamp(0.0, 1.0);
+                g *= g;
+            }
             self.left[i] *= g;
             self.right[i] *= g;
         }
@@ -460,16 +497,19 @@ impl Osc {
             });
             // how far it came since the sample before, if that changes
             let mut by: Option<[f32; MAX_BLOCK]> = None;
-            if let Some((k, c, s)) = speed {
-                let m = x.get(s);
-                let (a, b) = (amount(k, &self.was), amount(k, now));
+            if speed.is_some() || t.pitch.is_some() {
+                // the modulator, how it works and how far it goes
+                let m = speed.map(|(k, c, s)| (x.get(s), c, amount(k, &self.was), amount(k, now)));
                 let by = by.insert([0.0; MAX_BLOCK]);
                 let mut came = self.moved[u].step;
                 for i in 0..n {
                     ph[i] = p;
                     by[i] = came;
-                    let w = a + (b - a) * i as f32 * ramp;
-                    let k = if c == CrossKind::FmExp { 2f32.powf((m[i] * w * 5.0).clamp(-8.0, 8.0)) } else { (1.0 + m[i] * w * 8.0).max(0.0) };
+                    let mut k = t.pitch.map_or(1.0, |p| 2f32.powf(p[i] / 12.0));
+                    if let Some((m, c, a, b)) = m {
+                        let w = a + (b - a) * i as f32 * ramp;
+                        k *= if c == CrossKind::FmExp { 2f32.powf((m[i] * w * 5.0).clamp(-8.0, 8.0)) } else { (1.0 + m[i] * w * 8.0).max(0.0) };
+                    }
                     came = (step * k).min(0.49);
                     p += came;
                     p -= p.floor();
@@ -635,8 +675,10 @@ impl Osc {
                 let (a, b) = (amount(k, &self.was), amount(k, now));
                 shape_wave(warps[k], a, b, vars[k], &mut y[..n], &mut self.warp[u][k], x, t.rate);
             }
-            let (gl, gr) = (self.spread.left[u], self.spread.right[u]);
+            let ([mut gl, mut gr], by) = self.spread.gains(u, n);
             for i in 0..n {
+                gl += by[0];
+                gr += by[1];
                 self.left[i] += y[i] * gl;
                 self.right[i] += y[i] * gr;
                 self.mono[i] += y[i] * self.spread.mono;
@@ -702,7 +744,7 @@ impl Osc {
             }
             let step = base * self.spread.ratio[u];
             let level = Sample::level_for(step);
-            let (gl, gr) = (self.spread.left[u], self.spread.right[u]);
+            let ([mut gl, mut gr], by) = self.spread.gains(u, t.n);
             let mut p = self.pos[0][u];
             let mut back = self.back[0][u];
             let push = self.push(u, t, x, now);
@@ -724,6 +766,8 @@ impl Osc {
                     y = [y[0] + (z[0] - y[0]) * m, y[1] + (z[1] - y[1]) * m];
                 }
                 // no click where a cut begins or ends
+                gl += by[0];
+                gr += by[1];
                 let edge = if looping { 1.0 } else { ((if back { p as f32 - start } else { end - p as f32 }) / (64.0 * step)).clamp(0.0, 1.0) };
                 self.left[i] += y[0] * gl * edge;
                 self.right[i] += y[1] * gr * edge;
@@ -788,7 +832,8 @@ impl Osc {
                 }
                 let step = (base * self.spread.ratio[u]) as f64;
                 let level = Sample::level_for(step as f32);
-                let (gl, gr) = (self.spread.left[u] * pl * gain, self.spread.right[u] * pr * gain);
+                let ([mut gl, mut gr], by) = self.spread.gains(u, t.n);
+                let (pl, pr) = (pl * gain, pr * gain);
                 let mut p = self.pos[l][u];
                 let push = self.push(u, t, x, now);
                 let cycle = s.rate / (440.0 * 2f32.powf((r.root - 69.0) / 12.0));
@@ -818,8 +863,10 @@ impl Osc {
                         }
                     }
                     let e = e0 + (e1 - e0) * i as f32 / t.n as f32;
-                    self.left[i] += y[0] * gl * e;
-                    self.right[i] += y[1] * gr * e;
+                    gl += by[0];
+                    gr += by[1];
+                    self.left[i] += y[0] * gl * pl * e;
+                    self.right[i] += y[1] * gr * pr * e;
                     self.mono[i] += (y[0] + y[1]) * 0.5 * self.spread.mono * e * gain;
                     self.heard[l][u] = (y[0] + y[1]) * 0.5;
                 }
@@ -973,8 +1020,10 @@ impl Osc {
                 back: scan < 0.0,
             };
             engine.play(u, &ask, self.push(u, t, x, now).as_ref(), &mut out[..t.n]);
-            let (gl, gr) = (self.spread.left[u], self.spread.right[u]);
+            let ([mut gl, mut gr], by) = self.spread.gains(u, t.n);
             for (i, y) in out[..t.n].iter().enumerate() {
+                gl += by[0];
+                gr += by[1];
                 self.left[i] += y[0] * gl;
                 self.right[i] += y[1] * gr;
                 self.mono[i] += (y[0] + y[1]) * 0.5 * self.spread.mono;
@@ -1438,7 +1487,8 @@ pub struct Noise {
     tilt: [f32; 2],
     pos: f64,
     done: bool,
-    was: f32,
+    /// Level and pan at the end of the last block.
+    was: [f32; 3],
     fresh: bool,
     pub left: [f32; MAX_BLOCK],
     pub right: [f32; MAX_BLOCK],
@@ -1447,7 +1497,7 @@ pub struct Noise {
 
 impl Default for Noise {
     fn default() -> Self {
-        Self { rng: 1, pink: Default::default(), brown: [0.0; 2], tilt: [0.0; 2], pos: 0.0, done: false, was: 0.0, fresh: true, left: [0.0; MAX_BLOCK], right: [0.0; MAX_BLOCK], mono: [0.0; MAX_BLOCK] }
+        Self { rng: 1, pink: Default::default(), brown: [0.0; 2], tilt: [0.0; 2], pos: 0.0, done: false, was: [0.0; 3], fresh: true, left: [0.0; MAX_BLOCK], right: [0.0; MAX_BLOCK], mono: [0.0; MAX_BLOCK] }
     }
 }
 
@@ -1473,12 +1523,12 @@ impl Noise {
     pub fn render(&mut self, v: &[f32], sample: Option<&Sample>, note: f32, rate: f32, len: usize) {
         use crate::spec::n;
         let kind = NoiseKind::at(v[n::KIND]);
-        let level = v[n::LEVEL] * v[n::LEVEL];
+        let (gl, gr) = pan_gains(v[n::PAN] / 50.0);
+        let now = [v[n::LEVEL] * v[n::LEVEL], gl, gr];
         if self.fresh {
-            self.was = level;
+            self.was = now;
             self.fresh = false;
         }
-        let (gl, gr) = pan_gains(v[n::PAN] / 50.0);
         let color = v[n::COLOR];
         // the colour leans the spectrum around 1.2 kHz
         let c = 1.0 - (-std::f32::consts::TAU * 1200.0 / rate).exp();
@@ -1540,11 +1590,12 @@ impl Noise {
                 [self.left[i], self.right[i]]
             };
             self.mono[i] = 0.5 * (y[0] + y[1]);
-            let g = self.was + (level - self.was) * (i + 1) as f32 / len as f32;
+            let e = (i + 1) as f32 / len as f32;
+            let [g, gl, gr]: [f32; 3] = std::array::from_fn(|k| self.was[k] + (now[k] - self.was[k]) * e);
             self.left[i] = y[0] * g * gl;
             self.right[i] = y[1] * g * gr;
         }
-        self.was = level;
+        self.was = now;
     }
 }
 
@@ -1572,7 +1623,7 @@ pub fn sub_table() -> Wavetable {
 
 pub struct Sub {
     phase: f32,
-    was: f32,
+    was: [f32; 3],
     fresh: bool,
     pub left: [f32; MAX_BLOCK],
     pub right: [f32; MAX_BLOCK],
@@ -1581,7 +1632,7 @@ pub struct Sub {
 
 impl Default for Sub {
     fn default() -> Self {
-        Self { phase: 0.0, was: 0.0, fresh: true, left: [0.0; MAX_BLOCK], right: [0.0; MAX_BLOCK], mono: [0.0; MAX_BLOCK] }
+        Self { phase: 0.0, was: [0.0; 3], fresh: true, left: [0.0; MAX_BLOCK], right: [0.0; MAX_BLOCK], mono: [0.0; MAX_BLOCK] }
     }
 }
 
@@ -1593,14 +1644,14 @@ impl Sub {
 
     pub fn render(&mut self, v: &[f32], table: &Wavetable, hz: f32, rate: f32, len: usize) {
         use crate::spec::s;
-        let level = v[s::LEVEL] * v[s::LEVEL];
+        let (gl, gr) = pan_gains(v[s::PAN] / 50.0);
+        let now = [v[s::LEVEL] * v[s::LEVEL], gl, gr];
         if self.fresh {
-            self.was = level;
+            self.was = now;
             self.fresh = false;
         }
         let step = (hz / rate).min(0.49);
         let c = table.cycle(Wavetable::level_for(step, 0.75), v[s::SHAPE].round().max(0.0) as usize);
-        let (gl, gr) = pan_gains(v[s::PAN] / 50.0);
         for i in 0..len {
             let y = c.read(self.phase);
             self.phase += step;
@@ -1608,10 +1659,11 @@ impl Sub {
                 self.phase -= 1.0;
             }
             self.mono[i] = y;
-            let g = self.was + (level - self.was) * (i + 1) as f32 / len as f32;
+            let e = (i + 1) as f32 / len as f32;
+            let [g, gl, gr]: [f32; 3] = std::array::from_fn(|k| self.was[k] + (now[k] - self.was[k]) * e);
             self.left[i] = y * g * gl;
             self.right[i] = y * g * gr;
         }
-        self.was = level;
+        self.was = now;
     }
 }

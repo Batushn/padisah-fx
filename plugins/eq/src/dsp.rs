@@ -325,11 +325,13 @@ struct BandDsp {
     env: f32,
     /// The dynamic gain applied now, dB.
     offset: f32,
+    /// How much of the band is heard: it fades in and out when switched.
+    part: f32,
 }
 
 impl Default for BandDsp {
     fn default() -> Self {
-        Self { s: BandSettings::default(), on: false, static_db: 0.0, ch: [Stages::default(); 2], det: [Svf::default(); 2], env: 0.0, offset: 0.0 }
+        Self { s: BandSettings::default(), on: false, static_db: 0.0, ch: [Stages::default(); 2], det: [Svf::default(); 2], env: 0.0, offset: 0.0, part: 0.0 }
     }
 }
 
@@ -428,7 +430,7 @@ impl Eq {
             }
             let sd = static_db(s, &n);
             let changed = first || !was_on || n != b.s || s.mode != old.mode || sd != b.static_db;
-            if !was_on || n.place != b.s.place || n.shape != b.s.shape {
+            if !was_on && b.part == 0.0 || n.place != b.s.place || n.shape != b.s.shape {
                 for c in &mut b.ch {
                     c.reset();
                 }
@@ -482,6 +484,7 @@ impl Eq {
                 d.reset();
             }
             b.env = 0.0;
+            b.part = b.on as u8 as f32;
         }
         for f in &mut self.solo_f {
             f.reset();
@@ -532,10 +535,13 @@ impl Eq {
         }
         let (att, rel) = (self.att, self.rel);
         let [mut l, mut r] = x;
+        // 5 ms from nothing to all
+        let fade = 200.0 / self.rate;
         for b in &mut self.bands {
-            if !b.on {
+            if !b.on && b.part == 0.0 {
                 continue;
             }
+            let before = [l, r];
             let dynamic = b.s.dynamic();
             match b.s.place {
                 Place::Stereo => {
@@ -578,6 +584,11 @@ impl Eq {
                     l = m + s;
                     r = m - s;
                 }
+            }
+            if b.part != b.on as u8 as f32 {
+                b.part = if b.on { (b.part + fade).min(1.0) } else { (b.part - fade).max(0.0) };
+                l = before[0] + (l - before[0]) * b.part;
+                r = before[1] + (r - before[1]) * b.part;
             }
         }
         if self.solo.is_some() {

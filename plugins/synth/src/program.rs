@@ -26,6 +26,7 @@ pub enum Target {
 
 /// One active line of the matrix.
 pub struct Route {
+    pub fast: Option<Fast>,
     /// Its number, for the amount parameter.
     pub slot: usize,
     pub src: Src,
@@ -86,6 +87,37 @@ impl Knobs {
     }
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
+    }
+}
+
+/// What a sound in the matrix moves at every sample instead of once a tick.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Fast {
+    Cutoff(usize),
+    Level(usize),
+    /// An oscillator, and the semitones of the whole knob.
+    Pitch(usize, f32),
+}
+
+impl Fast {
+    fn of(i: usize, wavetable: impl Fn(usize) -> bool) -> Option<Self> {
+        for k in 0..spec::FILTERS {
+            if i == spec::filter(k, spec::f::CUTOFF) {
+                return Some(Self::Cutoff(k));
+            }
+        }
+        for k in 0..OSCS {
+            let at = |f: usize| i == spec::osc(k, f);
+            let range = || spec::specs()[i].max - spec::specs()[i].min;
+            if at(spec::o::LEVEL) {
+                return Some(Self::Level(k));
+            } else if at(spec::o::COARSE) && wavetable(k) {
+                return Some(Self::Pitch(k, range()));
+            } else if at(spec::o::FINE) && wavetable(k) {
+                return Some(Self::Pitch(k, range() / 100.0));
+            }
+        }
+        None
     }
 }
 
@@ -205,7 +237,12 @@ impl Program {
                     (Target::Fx(k), 2)
                 }
             };
+            let fast = match s.dest {
+                Dest::Param(i) if s.src.is_sound() && s.rise <= 0.0 && s.fall <= 0.0 => Fast::of(i, |k| OscKind::at(p.values[spec::osc(k, spec::o::KIND)]) == OscKind::Wavetable),
+                _ => None,
+            };
             routes.push(Route {
+                fast,
                 slot,
                 src: s.src,
                 aux: s.aux,

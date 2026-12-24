@@ -194,6 +194,12 @@ pub fn cutoff_hz(n: f32) -> f32 {
     CUTOFF_MIN * (n * (CUTOFF_MAX / CUTOFF_MIN).ln()).exp()
 }
 
+/// How much higher a cutoff gets when its knob moves by `n`.
+#[inline]
+pub fn cutoff_ratio(n: f32) -> f32 {
+    (n * (CUTOFF_MAX / CUTOFF_MIN).ln()).exp()
+}
+
 #[inline]
 pub fn cutoff_knob(hz: f32) -> f32 {
     ((hz / CUTOFF_MIN).ln() / (CUTOFF_MAX / CUTOFF_MIN).ln()).clamp(0.0, 1.0)

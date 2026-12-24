@@ -185,13 +185,17 @@ impl Unit for Bode {
                     self.line[k].write(y);
                     y = self.line[k].read(self.time);
                 }
-                if blur > 0.0 {
+                {
+                    let dry = y;
                     for (m, line) in self.blur[k].iter_mut().enumerate() {
                         let d = line.read([0.0113, 0.0197, 0.0313][m] * self.rate);
                         let w = y + 0.65 * blur * d;
                         line.write(w);
                         y = d - 0.65 * blur * w;
                     }
+                    // the diffusers hold the sound back even at rest: the
+                    // knob's first tenth fades them in
+                    y = dry + (y - dry) * (blur * 10.0).min(1.0);
                 }
                 self.back[k] = y;
                 *x = y;

@@ -283,6 +283,12 @@ impl Default for LfoShape {
 pub struct Src(pub u8);
 
 impl Src {
+    /// Noise, oscillators, sub and filters: signals too fast for a value a
+    /// tick.
+    pub fn is_sound(self) -> bool {
+        matches!(self.0, 20 | 49..=54)
+    }
+
     pub const NONE: Src = Src(0);
     pub const WHEEL: Src = Src(1);
     pub const VELOCITY: Src = Src(16);
@@ -314,6 +320,10 @@ impl Src {
     }
     pub const fn lfo(i: usize) -> Src {
         Src(6 + i as u8)
+    }
+    /// The source `n` places after this one.
+    pub const fn next(self, n: usize) -> Src {
+        Src(self.0 + n as u8)
     }
     pub const fn makro(i: usize) -> Src {
         Src(25 + i as u8)

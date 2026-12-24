@@ -8,7 +8,7 @@ use super::osc::{Cross, Noise, Osc, OscTick, Sub};
 use super::MAX_BLOCK;
 use crate::names::*;
 use crate::patch::{bent, Src};
-use crate::program::{look, Program, Route, Target};
+use crate::program::{look, Fast, Program, Route, Target};
 use crate::spec::{self, e, f, g, l, n, o, r, s, ENVS, FILTERS, LFOS, MACRO, MACROS, NOISE, OSCS, SOURCES, SUB};
 
 /// What each source of the matrix is worth right now.
@@ -84,6 +84,8 @@ pub struct Voice {
     luck: [f32; 6],
     rng: u32,
     was_amp: f32,
+    /// How much of each source went where: the filters, then the four sums.
+    gains: [[f32; 6]; SOURCES],
     /// Fading out quickly to make room; samples left.
     kill: f32,
     first: bool,
@@ -96,6 +98,11 @@ fn signed(s: Src) -> bool {
 
 /// The contribution of a line of the matrix, before its amount.
 fn route_value(route: &Route, src: &Sources) -> f32 {
+    route_with(route, src[route.src.0 as usize], src[route.aux.0 as usize])
+}
+
+#[inline]
+fn route_with(route: &Route, x: f32, y: f32) -> f32 {
     let shaped = |x: f32, bend: f32, shape: &[f32]| {
         let (sign, a) = (if x < 0.0 { -1.0 } else { 1.0 }, x.abs().min(1.0));
         sign * if !shape.is_empty() {
@@ -106,7 +113,7 @@ fn route_value(route: &Route, src: &Sources) -> f32 {
             a
         }
     };
-    let x = shaped(src[route.src.0 as usize], route.curve, &route.shape);
+    let x = shaped(x, route.curve, &route.shape);
     let x = match (signed(route.src), route.bipolar) {
         (true, true) => x * 0.5,
         (false, true) => x - 0.5,
@@ -115,7 +122,7 @@ fn route_value(route: &Route, src: &Sources) -> f32 {
     if route.aux == Src::NONE {
         return x;
     }
-    let y = shaped(src[route.aux.0 as usize], route.aux_curve, &route.aux_shape);
+    let y = shaped(y, route.aux_curve, &route.aux_shape);
     x * if route.aux_inverted { 1.0 - y } else { y }
 }
 
@@ -143,7 +150,7 @@ pub fn modulate(p: &Program, base: &[f32], norm: &[f32], src: &mut Sources, slew
             }
         }
     };
-    for route in &p.routes {
+    for route in p.routes.iter().filter(|r| r.fast.is_none()) {
         while stage < route.stage {
             commit(stage, &mut moved, values, src);
             stage += 1;
@@ -233,6 +240,7 @@ impl Voice {
             luck: [0.5; 6],
             rng: 1,
             was_amp: 0.0,
+            gains: [[0.0; 6]; SOURCES],
             kill: 0.0,
             first: true,
         }
@@ -457,12 +465,32 @@ impl Voice {
         self.sources[Src::VOICE_INDEX.0 as usize] = i;
     }
 
+    /// What the sounds in the matrix add to a target at every sample, in
+    /// parts of its knob.
+    fn push(&self, p: &Program, to: impl Fn(Fast) -> Option<f32>, n: usize) -> Option<[f32; MAX_BLOCK]> {
+        let mut out: Option<[f32; MAX_BLOCK]> = None;
+        for r in &p.routes {
+            let Some(scale) = r.fast.and_then(&to) else { continue };
+            let k = r.src.0 as usize;
+            let x = match k {
+                20 => &self.noise.mono,
+                49..=51 => &self.oscs[k - 49].mono,
+                52 => &self.sub.mono,
+                _ => &self.filter_mono[k - 53],
+            };
+            let gain = scale * self.values[spec::AMOUNT + r.slot] / 100.0;
+            let aux = self.sources[r.aux.0 as usize];
+            for (o, x) in out.get_or_insert([0.0; MAX_BLOCK])[..n].iter_mut().zip(x) {
+                *o += route_with(r, *x, aux) * gain;
+            }
+        }
+        out
+    }
+
     /// Renders one tick into the mix.
     pub fn render(&mut self, sh: &Shared, mix: &mut Mix) {
         let len = sh.n;
-        if self.first {
-            self.first = false;
-        }
+        let first = std::mem::take(&mut self.first);
         self.advance(sh, len as f32 / sh.rate);
         let p = sh.program;
         let v = &self.values;
@@ -498,6 +526,9 @@ impl Voice {
             }
         }
         for r in &p.routes {
+            if let (Some(Fast::Level(i) | Fast::Pitch(i, _)), 49..=51) = (r.fast, r.src.0) {
+                deps[i][r.src.0 as usize - 49] = true;
+            }
             for s in [r.src.0, r.aux.0] {
                 match s {
                     49..=51 => wanted[s as usize - 49] = true,
@@ -533,7 +564,8 @@ impl Voice {
                 done[i] = true;
                 let b = spec::osc(i, 0);
                 let ov = &v[b..b + o::LEN];
-                if !on[i] || (ov[o::LEVEL] <= 0.0 && !wanted[i]) {
+                let level = self.push(p, |f| (f == Fast::Level(i)).then_some(1.0), len);
+                if !on[i] || (ov[o::LEVEL] <= 0.0 && !wanted[i] && level.is_none()) {
                     if wanted[i] {
                         self.oscs[i].mono = [0.0; MAX_BLOCK];
                     }
@@ -545,9 +577,10 @@ impl Voice {
                 let x = Cross { next: &m1, other: &m2, noise: &self.noise.mono, sub: &self.sub.mono, filter: [&self.filter_mono[0], &self.filter_mono[1]] };
                 // the panel's spread: a little out of tune, a little to the side
                 let k = (self.luck[(i + 3) % 6] * 2.0 - 1.0, self.luck[(i + 1) % 6] * 2.0 - 1.0);
-                let add = shared + 12.0 * ov[o::OCT] + ov[o::SEMI] + ov[o::FINE] / 100.0 + ov[o::COARSE] + k.0 * v[g::R_DETUNE] / 100.0 * 0.5;
+                let add = shared + 12.0 * ov[o::OCT] + ov[o::SEMI] + ov[o::FINE] / 100.0 + ov[o::COARSE] + k.0 * v[g::R_DETUNE] / 100.0 * 0.25;
                 let note = if ov[o::TRACK] > 0.5 { self.note } else { 60.0 } + add;
-                let tick = OscTick { v: ov, hz: hz(note), note, velocity: self.velocity, pan: ov[o::PAN] / 50.0 + k.1 * v[g::R_PAN] / 100.0 + self.pan, rate: sh.rate, n: len };
+                let pitch = self.push(p, |f| if let Fast::Pitch(k, range) = f { (k == i).then_some(range) } else { None }, len);
+                let tick = OscTick { level: level.as_ref(), pitch: pitch.as_ref(), v: ov, hz: hz(note), note, velocity: self.velocity, pan: ov[o::PAN] / 50.0 + k.1 * v[g::R_PAN] / 100.0 + self.pan, rate: sh.rate, n: len };
                 self.oscs[i].render(&tick, &p.oscs[i], &x);
             }
         }
@@ -575,53 +608,50 @@ impl Voice {
         let filter_on: [bool; FILTERS] = std::array::from_fn(|i| v[spec::filter(i, f::ON)] > 0.5);
         let mut into = [[[0.0f32; MAX_BLOCK]; 2]; FILTERS];
         let route = |i: usize, field: usize| v[spec::route(i, field)];
-        let send = |mix: &mut Mix, into: &mut [[[f32; MAX_BLOCK]; 2]; FILTERS], i: usize, x: [&[f32; MAX_BLOCK]; 2]| {
-            let mut add = |to: usize, gain: f32| {
-                if gain > 0.0 {
-                    for c in 0..2 {
-                        for ((m, x), e) in mix[to][c][..len].iter_mut().zip(x[c]).zip(&env) {
-                            *m += x * e * gain;
-                        }
-                    }
-                }
-            };
+        let ramp = 1.0 / len as f32;
+        let mut gains = std::mem::take(&mut self.gains);
+        let mut send = |mix: &mut Mix, into: &mut [[[f32; MAX_BLOCK]; 2]; FILTERS], i: usize, x: [&[f32; MAX_BLOCK]; 2]| {
+            // the filters, then main, direct and the buses
+            let mut now = [0.0f32; 6];
             match RouteTo::at(route(i, r::TO)) {
-                RouteTo::Filter if i < OSCS + 2 => {
-                    let b = (route(i, r::BALANCE) / 100.0).clamp(0.0, 1.0);
-                    for (k, gain) in [(2.0 - 2.0 * b).min(1.0), (2.0 * b).min(1.0)].into_iter().enumerate() {
-                        if gain <= 0.0 {
-                            continue;
-                        }
-                        if filter_on[k] {
-                            for c in 0..2 {
-                                for (m, x) in into[k][c][..len].iter_mut().zip(x[c]) {
-                                    *m += x * gain;
-                                }
-                            }
-                        } else {
-                            // a filter that is off lets everything by
-                            add(MAIN, gain);
-                        }
-                    }
-                }
                 RouteTo::Filter => {
-                    let k = OSCS + 3 - i;
-                    if filter_on[k] {
-                        for c in 0..2 {
-                            for (m, x) in into[k][c][..len].iter_mut().zip(x[c]) {
-                                *m += x;
-                            }
-                        }
+                    let parts = if i < OSCS + 2 {
+                        let b = (route(i, r::BALANCE) / 100.0).clamp(0.0, 1.0);
+                        [(2.0 - 2.0 * b).min(1.0), (2.0 * b).min(1.0)]
                     } else {
-                        add(MAIN, 1.0);
+                        // one filter into the other
+                        [(i == OSCS + 3) as u8 as f32, (i == OSCS + 2) as u8 as f32]
+                    };
+                    for (k, part) in parts.into_iter().enumerate() {
+                        // a filter that is off lets everything by
+                        now[if filter_on[k] { k } else { 2 + MAIN }] += part;
                     }
                 }
-                RouteTo::Main => add(MAIN, 1.0),
-                RouteTo::Direct => add(DIRECT, 1.0),
+                RouteTo::Main => now[2 + MAIN] = 1.0,
+                RouteTo::Direct => now[2 + DIRECT] = 1.0,
                 RouteTo::None => {}
             }
-            add(BUS1, route(i, r::BUS1) / 100.0);
-            add(BUS1 + 1, route(i, r::BUS2) / 100.0);
+            now[2 + BUS1] = route(i, r::BUS1) / 100.0;
+            now[3 + BUS1] = route(i, r::BUS2) / 100.0;
+            let was = if first { now } else { gains[i] };
+            gains[i] = now;
+            for (to, (a, b)) in was.into_iter().zip(now).enumerate() {
+                if a == 0.0 && b == 0.0 {
+                    continue;
+                }
+                let by = (b - a) * ramp;
+                for c in 0..2 {
+                    if to < FILTERS {
+                        for (j, (m, x)) in into[to][c][..len].iter_mut().zip(x[c]).enumerate() {
+                            *m += x * (a + by * (j + 1) as f32);
+                        }
+                    } else {
+                        for (j, ((m, x), e)) in mix[to - FILTERS][c][..len].iter_mut().zip(x[c]).zip(&env).enumerate() {
+                            *m += x * e * (a + by * (j + 1) as f32);
+                        }
+                    }
+                }
+            }
         };
         for i in 0..OSCS {
             if sounds[i] {
@@ -659,12 +689,14 @@ impl Voice {
             };
             let mut x = into[k];
             let [xl, xr] = &mut x;
-            self.filters[k].process(&set, &mut xl[..len], &mut xr[..len]);
+            let push = self.push(p, |f| (f == Fast::Cutoff(k)).then_some(1.0), len);
+            self.filters[k].pushed(&set, push.as_ref().map(|p| &p[..len]), &mut xl[..len], &mut xr[..len]);
             for i in 0..len {
                 self.filter_mono[k][i] = 0.5 * (xl[i] + xr[i]);
             }
             send(mix, &mut into, OSCS + 2 + k, [&x[0], &x[1]]);
         }
+        self.gains = gains;
         const _: () = assert!(OSCS + 2 + FILTERS == SOURCES);
         if self.amp.is_idle() && self.kill == 0.0 {
             self.active = false;

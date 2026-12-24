@@ -108,6 +108,8 @@ pub struct Synth {
     rng: u32,
     peak: [f32; 2],
     volume: f32,
+    /// Volumes of the direct output and the buses a tick ago.
+    levels: [f32; 3],
     /// What the output rests on, taken off below 3 Hz.
     rest: [f32; 2],
 }
@@ -154,6 +156,7 @@ impl Synth {
             rng: 0x2545_f491,
             peak: [0.0; 2],
             volume,
+            levels: [1.0; 3],
             rest: [0.0; 2],
         }
     }
@@ -611,8 +614,11 @@ impl Synth {
         }
 
         let tick = FxTick { tempo: self.transport.tempo, note: self.last_pitch.unwrap_or(60.0), retrig: std::mem::take(&mut self.retrig), v: &[] };
-        let bus = [(BUS1, 1, v[g::BUS1], v[g::BUS1_TO]), (BUS1 + 1, 2, v[g::BUS2], v[g::BUS2_TO])];
-        for (k, rack, volume, to) in bus {
+        let bus = [(BUS1, 1, v[g::BUS1_TO]), (BUS1 + 1, 2, v[g::BUS2_TO])];
+        let levels = [v[g::DIRECT], v[g::BUS1], v[g::BUS2]];
+        let was = std::mem::replace(&mut self.levels, levels);
+        let level = |k: usize, i: usize| was[k] + (levels[k] - was[k]) * (i + 1) as f32 / n as f32;
+        for (k, rack, to) in bus {
             if self.program.racks[rack].is_empty() && self.silent[k] > 512 {
                 continue;
             }
@@ -624,6 +630,7 @@ impl Synth {
                 _ => MAIN,
             };
             for i in 0..n {
+                let volume = level(rack, i);
                 out[to][0][i] += x[i] * volume;
                 out[to][1][i] += y[i] * volume;
             }
@@ -637,7 +644,7 @@ impl Synth {
         for i in 0..n {
             let g0 = self.volume + (aim - self.volume) * (i + 1) as f32 / n as f32;
             for (c, (o, (a, b))) in [(&mut l[i], (x[i], out[DIRECT][0][i])), (&mut r[i], (y[i], out[DIRECT][1][i]))].into_iter().enumerate() {
-                let s = a + b * v[g::DIRECT];
+                let s = a + b * level(0, i);
                 if s.is_finite() {
                     self.rest[c] += (s - self.rest[c]) * slow;
                 }

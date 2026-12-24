@@ -261,16 +261,15 @@ impl Unit for Utility {
         let width = v[util::WIDTH] / 100.0;
         let bal = v[util::BALANCE] / 100.0;
         let (gl, gr) = ((1.0 - bal).min(1.0), (1.0 + bal).min(1.0));
+        // at the ends of their knobs the cuts are out of the way, and come in
+        // from there without a jump
+        let (hp, lp) = ((hpf / 20.0).min(1.0), ((20000.0 - lpf) / 2000.0).min(1.0));
         let flip = [v[util::FLIP_L], v[util::FLIP_R]].map(|f| if f > 0.5 { -1.0 } else { 1.0 });
         for (l, r) in l.iter_mut().zip(r) {
             let mut x = [*l * flip[0], *r * flip[1]];
             for (x, cut) in x.iter_mut().zip(&mut self.cut) {
-                if hpf > 1.0 {
-                    *x = cut[0].process(*x);
-                }
-                if lpf < 19900.0 {
-                    *x = cut[1].process(*x);
-                }
+                *x += (cut[0].process(*x) - *x) * hp;
+                *x += (cut[1].process(*x) - *x) * lp;
             }
             let m = 0.5 * (x[0] + x[1]);
             let mut s = 0.5 * (x[0] - x[1]) * width;

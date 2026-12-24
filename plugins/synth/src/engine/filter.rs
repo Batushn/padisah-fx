@@ -195,6 +195,8 @@ impl Lines {
 pub struct Filter {
     rate: f32,
     kind: FilterKind,
+    /// How many samples may share settings while they move.
+    often: usize,
     ch: [Chan; 2],
     lines: Lines,
     /// Where the last block ended.
@@ -241,7 +243,7 @@ const VOWELS: [[f32; 3]; 8] = [
 
 impl Filter {
     pub fn new(rate: f32) -> Self {
-        Self { rate, kind: FilterKind::MgL12, ch: Default::default(), lines: Lines { buf: [vec![0.0; LINE], vec![0.0; LINE]], at: 0 }, last: None }
+        Self { rate, often: if rate > 150_000.0 { 8 } else if rate > 70_000.0 { 4 } else { 2 }, kind: FilterKind::MgL12, ch: Default::default(), lines: Lines { buf: [vec![0.0; LINE], vec![0.0; LINE]], at: 0 }, last: None }
     }
 
     /// Forgets everything. Cheap unless the delay lines were in use.
@@ -255,6 +257,12 @@ impl Filter {
     }
 
     pub fn process(&mut self, s: &FilterSet, l: &mut [f32], r: &mut [f32]) {
+        self.pushed(s, None, l, r)
+    }
+
+    /// The same with the corner moved at every sample, by parts of the
+    /// cutoff knob.
+    pub fn pushed(&mut self, s: &FilterSet, push: Option<&[f32]>, l: &mut [f32], r: &mut [f32]) {
         if s.kind != self.kind {
             self.kind = s.kind;
             self.reset();
@@ -263,25 +271,54 @@ impl Filter {
         let was = self.last.unwrap_or(now);
         self.last = Some(now);
         let n = l.len();
-        let mut dry = [0.0f32; super::MAX_BLOCK];
-        for (c, x) in [l, r].into_iter().enumerate() {
+        let step = 1.0 / n as f32;
+        let mut x = [l, r];
+        let mut dry = [[0.0f32; super::MAX_BLOCK]; 2];
+        for (x, dry) in x.iter_mut().zip(&mut dry) {
             dry[..n].copy_from_slice(x);
             // the drive ramps in with the signal
-            let step = 1.0 / n as f32;
             for (i, v) in x.iter_mut().enumerate() {
-                *v *= was.gain + (now.gain - was.gain) * (i as f32 * step);
+                *v *= was.gain + (now.gain - was.gain) * ((i + 1) as f32 * step);
             }
-            self.run(c, x, &was, &now);
+        }
+        // a moving filter takes its settings anew so often that the steps
+        // are too fast to hear
+        let moves = was.hz != now.hz || was.reso != now.reso || was.var != now.var || was.gain != now.gain;
+        let some = if push.is_some() {
+            1
+        } else if moves {
+            self.often
+        } else {
+            n
+        };
+        let mut from = was;
+        let mut at = 0;
+        let up = [0, 1].map(|c| (now.hz[c] / was.hz[c]).ln() * step);
+        while at < n {
+            let end = (at + some).min(n);
+            let t = end as f32 * step;
+            let mut to = if end == n { now } else { Last { hz: [0, 1].map(|c| was.hz[c] * (up[c] * end as f32).exp()), reso: was.reso + (now.reso - was.reso) * t, var: was.var + (now.var - was.var) * t, gain: was.gain + (now.gain - was.gain) * t, ..now } };
+            if let Some(p) = push {
+                let k = crate::spec::cutoff_ratio(p[at]);
+                to.hz = to.hz.map(|h| (h * k).clamp(8.0, self.rate * 0.45));
+            }
+            for (c, x) in x.iter_mut().enumerate() {
+                self.run(c, &mut x[at..end], &from, &to);
+            }
+            if self.uses_lines() {
+                self.lines.at += end - at;
+            }
+            from = to;
+            at = end;
+        }
+        for (x, dry) in x.iter_mut().zip(&dry) {
             for (i, v) in x.iter_mut().enumerate() {
-                let t = i as f32 * step;
+                let t = (i + 1) as f32 * step;
                 let m = was.mix + (now.mix - was.mix) * t;
                 let g = was.level + (now.level - was.level) * t;
                 let y = if v.is_finite() { *v } else { 0.0 };
                 *v = (dry[i] + (y - dry[i]) * m) * g;
             }
-        }
-        if self.uses_lines() {
-            self.lines.at += n;
         }
         if self.ch.iter().any(|c| !c.svf[0].a.is_finite() || !c.lad[0].is_finite()) {
             self.reset();
@@ -314,7 +351,7 @@ impl Filter {
                 let k0 = 3.96 * was.reso;
                 let k1 = 3.96 * r;
                 for (i, x) in x.iter_mut().enumerate() {
-                    let k = k0 + (k1 - k0) * i as f32 * step;
+                    let k = k0 + (k1 - k0) * (i + 1) as f32 * step;
                     *x = ladder(&mut ch.lad, *x, glide(i), k, v)[tap];
                 }
             }
@@ -409,7 +446,7 @@ impl Filter {
                     _ => o[0] + o[2],
                 };
                 for (i, x) in x.iter_mut().enumerate() {
-                    let g2 = h0 + (h1 - h0) * i as f32 * step;
+                    let g2 = h0 + (h1 - h0) * (i + 1) as f32 * step;
                     let y = take(ch.svf[0].tick(*x, glide(i), k, 0.0), *x, a);
                     *x = take(ch.svf[1].tick(y, g2, k, 0.0), y, b);
                 }
@@ -435,7 +472,7 @@ impl Filter {
                 };
                 for (i, x) in x.iter_mut().enumerate() {
                     let g = glide(i);
-                    let m = was.var + (now.var - was.var) * i as f32 * step;
+                    let m = was.var + (now.var - was.var) * (i + 1) as f32 * step;
                     let mut y = one(ch.svf[0].tick(*x, g, k, 0.0), *x, m);
                     if twice {
                         y = one(ch.svf[1].tick(y, g, k, 0.0), y, m);

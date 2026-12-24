@@ -183,6 +183,10 @@ pub fn mix_gains(w: f32) -> (f32, f32) {
 /// Per-module state the runner keeps: glided controls, gains, splitters.
 pub struct Glue {
     now: Vec<f32>,
+    /// Where the controls were a tick ago, and a set on the way.
+    was: Vec<f32>,
+    way: Vec<f32>,
+    moves: bool,
     fresh: bool,
     wet: f32,
     dry: f32,
@@ -192,7 +196,7 @@ pub struct Glue {
 
 impl Glue {
     pub fn new(kind: FxKind, rate: f32) -> Self {
-        Self { now: vec![0.0; kind.params().len()], fresh: true, wet: 1.0, dry: 0.0, level: 1.0, split: (kind.branches() > 0).then(|| Splitter::new(rate)) }
+        Self { now: vec![0.0; kind.params().len()], was: vec![0.0; kind.params().len()], way: vec![0.0; kind.params().len()], moves: false, fresh: true, wet: 1.0, dry: 0.0, level: 1.0, split: (kind.branches() > 0).then(|| Splitter::new(rate)) }
     }
 }
 
@@ -211,11 +215,17 @@ pub fn run_rack(p: &mut Program, rack: usize, t: &FxTick, moves: &[f32], scratch
             scratch[x.param] = s.value(s.norm(scratch[x.param]) + moves[k]);
         }
         let g = &mut m.glue;
-        for ((now, x), q) in g.now.iter_mut().zip(scratch.iter()).zip(params) {
+        g.was.copy_from_slice(&g.now);
+        g.moves = false;
+        for (j, (((now, was), x), q)) in g.now.iter_mut().zip(&mut g.was).zip(scratch.iter()).zip(params).enumerate() {
             if g.fresh || q.spec.step {
                 *now = *x;
-            } else {
-                *now += (*x - *now) * 0.12;
+                *was = *x;
+            } else if *now != *x {
+                let far = *x - *now;
+                // close enough is there
+                *now = if far.abs() < (q.spec.max - q.spec.min) * 1e-6 { *x } else { *now + far * 0.12 };
+                g.moves |= j != spec::MIX && j != spec::LEVEL;
             }
         }
     }
@@ -283,7 +293,21 @@ fn run_list(list: &mut [ModuleRun], t: &FxTick, l: &mut [f32], r: &mut [f32]) {
         m.unit.align(&mut dl[..n], &mut dr[..n]);
         // a sleeping effect costs nothing once it has faded
         if wet > 0.0 || g.wet > 0.0 {
-            m.unit.process(&FxTick { v: &g.now, ..*t }, l, r);
+            if g.moves {
+                // new settings so often that nobody hears the steps
+                let mut at = 0;
+                while at < n {
+                    let end = (at + 2).min(n);
+                    let e = end as f32 / n as f32;
+                    for ((w, a), b) in g.way.iter_mut().zip(&g.was).zip(&g.now) {
+                        *w = a + (b - a) * e;
+                    }
+                    m.unit.process(&FxTick { v: &g.way, retrig: t.retrig && at == 0, ..*t }, &mut l[at..end], &mut r[at..end]);
+                    at = end;
+                }
+            } else {
+                m.unit.process(&FxTick { v: &g.now, ..*t }, l, r);
+            }
         }
         for k in 0..n {
             let e = (k + 1) as f32 / n as f32;
