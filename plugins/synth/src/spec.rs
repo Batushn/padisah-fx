@@ -273,7 +273,10 @@ pub mod o {
     pub const SFLT_SHIFT: usize = 52;
     pub const SFLT_MIX: usize = 53;
     pub const UNI_START: usize = 54;
-    pub const LEN: usize = 55;
+    /// The band's edges: soft ones, and after the warps.
+    pub const BAND_SOFT: usize = 55;
+    pub const BAND_LATE: usize = 56;
+    pub const LEN: usize = 57;
 }
 
 /// Noise oscillator.
@@ -589,6 +592,8 @@ fn build() -> Vec<Spec> {
         b.lin("sflt_shift", "Spectral filter shift", -100.0, 100.0, 0.0, pct);
         b.lin("sflt_mix", "Spectral filter mix", 0.0, 100.0, 100.0, pct);
         b.lin("uni_start", "Unison random start", 0.0, 100.0, 0.0, pct);
+        b.switch("band_soft", "Soft cuts", false);
+        b.switch("band_late", "Cuts after warps", false);
     }
 
     b.group("noise_", "Noise");
@@ -741,6 +746,7 @@ mod tests {
             (g::ONE_PER_NOTE, "one_per_note"),
             (osc(1, o::RANGE), "b_range"),
             (osc(2, o::UNI_START), "c_uni_start"),
+            (osc(1, o::BAND_LATE), "b_band_late"),
             (osc(0, o::VAR2), "a_var2"),
             (osc(0, o::DENSITY), "a_density"),
             (NOISE + n::TRACK, "noise_track"),

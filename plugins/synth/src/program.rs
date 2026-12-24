@@ -3,8 +3,11 @@
 
 use crate::engine::lfo::LfoTable;
 use crate::engine::osc::{sub_table, OscSource};
+use crate::engine::spectral::Spectral;
+use crate::engine::POOL;
 use crate::fx::{spec::FxKind, Glue, Unit};
 use crate::library;
+use crate::names::OscKind;
 use crate::patch::{ArpNote, Dest, Patch, Src};
 use crate::sample::Sample;
 use crate::spec::{self, OSCS};
@@ -101,6 +104,8 @@ pub struct Program {
     pub keys: Vec<f32>,
     pub arp_notes: Vec<ArpNote>,
     pub arp_beats: f32,
+    /// What voices with spectral oscillators borrow.
+    pub spectral: Vec<Box<Spectral>>,
     /// Files that weren't found and what plays instead.
     pub missing: Vec<String>,
 }
@@ -136,7 +141,6 @@ impl Program {
         };
         let used = |i: usize| p.values[spec::osc(i, spec::o::ON)] > 0.5 || i == 0;
         let oscs = std::array::from_fn(|i| {
-            use crate::names::OscKind;
             let kind = OscKind::at(p.values[spec::osc(i, spec::o::KIND)]);
             let table = library::table(&p.waves[i]);
             if used(i) && kind == OscKind::Wavetable {
@@ -154,7 +158,7 @@ impl Program {
                 }
                 f.item
             });
-            OscSource { table: table.item, sample, set, multi: p.multis[i].clone(), remap: std::array::from_fn(|k| p.remaps[i][k].table(256)) }
+            OscSource { table: table.item, sample, set, multi: p.multis[i].clone(), remap: std::array::from_fn(|k| p.remaps[i][k].table(256)), mask: if p.masks[i] == Patch::open() { Vec::new() } else { p.masks[i].table(256) } }
         });
         let noise = library::noise(&p.noise).map(|f| {
             if p.get("noise_on") > 0.5 && p.get("noise_kind") >= 3.5 && p.get("noise_level") > 0.0 {
@@ -162,6 +166,13 @@ impl Program {
             }
             f.item
         });
+        // room for those the voices give back too
+        let mut spectral = Vec::with_capacity(POOL * OSCS);
+        for i in 0..OSCS {
+            if used(i) && OscKind::at(p.values[spec::osc(i, spec::o::KIND)]) == OscKind::Spectral {
+                spectral.extend((0..POOL).map(|_| Box::new(Spectral::new())));
+            }
+        }
         let mut targets = Vec::new();
         let mut fx_targets: Vec<FxTarget> = Vec::new();
         let mut routes: Vec<Route> = Vec::new();
@@ -233,6 +244,7 @@ impl Program {
             keys: p.keys.table(256),
             arp_notes: p.arp_notes.clone(),
             arp_beats: p.arp_beats,
+            spectral,
             missing,
         }
     }

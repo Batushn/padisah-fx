@@ -39,7 +39,7 @@ impl Kit<'_> {
         if self.button(("more", i), at(x + 168.0, y + 9.0, 46.0, 24.0), "More", false) {
             self.more_osc(i, kind);
         }
-        self.pick(P(spec::route(i, r::TO)), at(x + w - 74.0, y + 9.0, 64.0, 24.0));
+        self.pick(P(spec::route(i, r::TO)), at(x + w - 79.0, y + 9.0, 69.0, 24.0));
         let screen = at(x + 12.0, y + 40.0, w - 24.0, 92.0);
         match kind {
             OscKind::Wavetable => self.table_screen(i, screen),
@@ -76,7 +76,7 @@ impl Kit<'_> {
                 self.knob(d(o::SCAN_POS), "Position", knob(0), dia);
                 self.knob(d(o::SCAN), "Scan", knob(1), dia);
                 self.warp(i, o::WARP1, o::AMT1, "Warp 1", knob(2), dia);
-                self.knob(d(o::DETUNE), "Detune", knob(3), dia);
+                self.warp(i, o::WARP2, o::AMT2, "Warp 2", knob(3), dia);
             }
         }
         self.knob(d(o::LEVEL), "Level", knob(4), dia);
@@ -88,7 +88,11 @@ impl Kit<'_> {
         self.num(d(o::PAN), "Pan", a(3));
         let c = |k: usize| at(x + 12.0 + 54.2 * k as f32, y + 245.0, 51.2, 34.0);
         self.num(d(o::UNISON), "Unison", c(0));
-        self.num(d(o::BLEND), "Blend", c(1));
+        if kind == OscKind::Spectral {
+            self.num(d(o::DETUNE), "Detune", c(1));
+        } else {
+            self.num(d(o::BLEND), "Blend", c(1));
+        }
         self.num(d(o::WIDTH), "Width", c(2));
         match kind {
             OscKind::Wavetable => {
@@ -320,20 +324,23 @@ impl Kit<'_> {
         let mut list = vec![o::MODE, o::STACK, o::RANGE, o::COARSE, o::TRACK, o::VAR1, o::VAR2, o::SPREAD1, o::SPREAD2, o::UNI_START];
         match kind {
             OscKind::Wavetable => list.extend([o::SPAN, o::SMOOTH]),
-            OscKind::Sample => list.extend([o::START, o::END, o::REVERSE, o::LOOP, o::LOOP_START, o::LOOP_END, o::LOOP_FADE, o::RAND]),
+            OscKind::Sample => list.extend([o::START, o::END, o::REVERSE, o::LOOP, o::LOOP_START, o::LOOP_END, o::LOOP_FADE, o::RAND, o::SPAN]),
             OscKind::Multisample => list.extend([o::START]),
-            OscKind::Granular => list.extend([o::WARP1, o::AMT1, o::WARP2, o::AMT2, o::START, o::END, o::SCAN_KEY, o::WINDOW, o::WINDOW_AMT, o::WINDOW_SKEW, o::R_DIR, o::R_PITCH, o::R_LENGTH, o::R_PAN, o::R_GAIN]),
-            OscKind::Spectral => list.extend([o::START, o::END, o::LOOP, o::LOOP_START, o::LOOP_END, o::SCAN_KEY, o::SFLT_SHIFT, o::SFLT_MIX]),
+            OscKind::Granular => list.extend([o::WARP1, o::AMT1, o::WARP2, o::AMT2, o::START, o::END, o::SCAN_KEY, o::WINDOW, o::WINDOW_AMT, o::WINDOW_SKEW, o::R_DIR, o::R_PITCH, o::R_LENGTH, o::R_PAN, o::R_GAIN, o::SPAN]),
+            OscKind::Spectral => list.extend([o::BLEND, o::SPAN, o::START, o::END, o::REVERSE, o::LOOP, o::LOOP_START, o::LOOP_END, o::LOOP_FADE, o::SCAN_KEY, o::BAND_SOFT, o::BAND_LATE, o::SFLT_SHIFT, o::SFLT_MIX]),
         }
         let mut items: Vec<(Dest, String)> = list.into_iter().map(|k| (P(spec::osc(i, k)), short(spec::osc(i, k)))).collect();
         items.extend([r::BALANCE, r::BUS1, r::BUS2].map(|k| (P(spec::route(i, k)), short(spec::route(i, k)))));
         // the drawn warps bring their curves
-        let curves = [o::WARP1, o::WARP2]
+        let mut curves: Vec<_> = [o::WARP1, o::WARP2]
             .into_iter()
             .enumerate()
-            .filter(|(_, w)| (Warp::Remap1..=Warp::Remap4).contains(&Warp::at(self.val(spec::osc(i, *w)))))
+            .filter(|(_, w)| kind == OscKind::Wavetable && (Warp::Remap1..=Warp::Remap4).contains(&Warp::at(self.val(spec::osc(i, *w)))))
             .map(|(k, _)| (super::Drawn::Remap(i, k), format!("Remap curve of warp {}", k + 1)))
             .collect();
+        if kind == OscKind::Spectral {
+            curves.push((super::Drawn::Mask(i), "Filter, 20 Hz to 20 kHz".into()));
+        }
         self.s.sheet = Some(super::Sheet::new(format!("Oscillator {}", ["A", "B", "C"][i]), items).with(curves));
     }
 
@@ -378,7 +385,7 @@ impl Kit<'_> {
         }
         self.switch(d(n::TRACK), "Follow keys", Pos2::new(x + 12.0, y + 119.0));
         self.switch(d(n::ONE_SHOT), "Once", Pos2::new(x + 106.0, y + 119.0));
-        self.pick(P(spec::route(3, r::TO)), at(x + w - 74.0, y + 107.0, 64.0, 24.0));
+        self.pick(P(spec::route(3, r::TO)), at(x + w - 79.0, y + 107.0, 69.0, 24.0));
     }
 
     fn sub(&mut self, b: Rect) {
@@ -391,7 +398,7 @@ impl Kit<'_> {
             self.knob(d(f), label, Pos2::new(x + 34.0 + 60.0 * k as f32, y + 64.0), 38.0);
         }
         self.switch(d(s::TRACK), "Follow keys", Pos2::new(x + 12.0, y + 119.0));
-        self.pick(P(spec::route(4, r::TO)), at(x + w - 74.0, y + 107.0, 64.0, 24.0));
+        self.pick(P(spec::route(4, r::TO)), at(x + w - 79.0, y + 107.0, 69.0, 24.0));
     }
 
     // ------------------------------------------------------------ filters
@@ -444,7 +451,7 @@ impl Kit<'_> {
         self.num(d(f::LEVEL), "Level", at(x + 12.0, y + 210.0, 48.0, 34.0));
         self.num(d(f::PAN), "Spread", at(x + 63.0, y + 210.0, 42.0, 34.0));
         self.switch(d(f::TRACK), "Keys", Pos2::new(x + 110.0, y + 227.0));
-        self.pick(P(spec::route(5 + i, r::TO)), at(x + w - 72.0, y + 215.0, 62.0, 24.0));
+        self.pick(P(spec::route(5 + i, r::TO)), at(x + w - 77.0, y + 215.0, 67.0, 24.0));
     }
 
     /// The gain of a filter over frequency.

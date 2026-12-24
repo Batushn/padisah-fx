@@ -126,7 +126,7 @@ choices!(
         RmSub = "RM (sub)", "kRM_SUB";
         RmFilter1 = "RM (filter 1)", "kRM_FILT1";
         RmFilter2 = "RM (filter 2)", "kRM_FILT2";
-        // spectral oscillators only; the wave engines ignore them
+        // spectral oscillators only
         SpecDetune = "Spectral detune", "kDetune";
         SpecSmear = "Smear", "kSmear";
         SpecSpread = "Spread", "kSpread";
@@ -143,6 +143,16 @@ choices!(
         SpecFormant = "Formant shift", "kSpectralFormantShift";
         VocodeA = "Vocode (next osc)", "kVocode_OSC";
         VocodeB = "Vocode (other osc)", "kVocode_OSC2";
+        VocodeNoise = "Vocode (noise)", "kVocode_NOISE";
+        VocodeSub = "Vocode (sub)", "kVocode_SUB";
+        VocodeFilter1 = "Vocode (filter 1)", "kVocode_FILT1";
+        VocodeFilter2 = "Vocode (filter 2)", "kVocode_FILT2";
+        MaskA = "Mask (next osc)", "kMask_OSC";
+        MaskB = "Mask (other osc)", "kMask_OSC2";
+        MaskNoise = "Mask (noise)", "kMask_NOISE";
+        MaskSub = "Mask (sub)", "kMask_SUB";
+        MaskFilter1 = "Mask (filter 1)", "kMask_FILT1";
+        MaskFilter2 = "Mask (filter 2)", "kMask_FILT2";
     }
 );
 
@@ -157,6 +167,10 @@ pub enum CrossSource {
     Sub,
     Filter1,
     Filter2,
+}
+
+impl CrossSource {
+    const ALL: [Self; 6] = [Self::Next, Self::Other, Self::Noise, Self::Sub, Self::Filter1, Self::Filter2];
 }
 
 /// What a cross-source warp does with it.
@@ -180,8 +194,30 @@ impl Warp {
         }
         let i = i - first;
         let kind = [CrossKind::Fm, CrossKind::FmExp, CrossKind::FmLinear, CrossKind::Pd, CrossKind::Am, CrossKind::Rm][(i / 6) as usize];
-        let src = [CrossSource::Next, CrossSource::Other, CrossSource::Noise, CrossSource::Sub, CrossSource::Filter1, CrossSource::Filter2][(i % 6) as usize];
-        Some((kind, src))
+        Some((kind, CrossSource::ALL[(i % 6) as usize]))
+    }
+
+    /// The source whose spectrum it follows: with its loudness (vocoder) or
+    /// only as an opening (mask).
+    pub fn listens(self) -> Option<(bool, CrossSource)> {
+        let i = (self as u8).checked_sub(Warp::VocodeA as u8)?;
+        Some((i < 6, CrossSource::ALL[(i % 6) as usize]))
+    }
+
+    /// The other signal this mode needs, whatever for.
+    pub fn source(self) -> Option<CrossSource> {
+        self.cross().map(|c| c.1).or(self.listens().map(|l| l.1))
+    }
+
+    /// Whether it does something to an oscillator of a kind. Bending the
+    /// phase takes a cycle to bend; partials only the spectral one has.
+    pub fn suits(self, kind: OscKind) -> bool {
+        let cycle = self.is_phase() && self.cross().is_none() && !matches!(self, Warp::SelfPd | Warp::Dlm);
+        match kind {
+            OscKind::Wavetable => !self.is_spectral(),
+            OscKind::Spectral => !cycle || self == Warp::Mirror,
+            _ => !self.is_spectral() && !cycle,
+        }
     }
 
     /// Bends the read position (everything else shapes the wave after it).
@@ -194,6 +230,11 @@ impl Warp {
         self as u8 >= Warp::SpecDetune as u8
     }
 
+    /// Modes of Serum's that only a similar one plays.
+    pub fn stands_in(name: &str) -> bool {
+        matches!(name, "kPeakOctaveUp" | "kPeakOctaveDown" | "kPeakHarmUp" | "kPeakHarmDown" | "kPeakHarmSweep")
+    }
+
     /// Aliases Serum uses that land on the same thing here.
     pub fn read(name: &str) -> Option<Self> {
         if let Some(w) = Self::from_serum(name) {
@@ -204,7 +245,7 @@ impl Warp {
             "kFlip_" | "kFLIP" => Warp::Flip,
             "kMIRROR" | "kMirrorWarp" => Warp::Mirror,
             "kOddEven" => Warp::OddEven,
-            "kPeakOctaveUp" | "kPeakOctaveDown" | "kPeakHarmUp" | "kPeakHarmDown" | "kPeakHarmSweep" => Warp::SpecPeak,
+            n if Self::stands_in(n) => Warp::SpecPeak,
             "kShepardFilter" => Warp::SpecShepard,
             "kSpectralPitchShiftNew" => Warp::SpecPitch,
             _ => return None,
@@ -514,6 +555,13 @@ mod tests {
         assert_eq!(Warp::SoftSat.cross(), None);
         assert!(Warp::Sync.is_phase() && Warp::FmB.is_phase() && !Warp::AmA.is_phase() && !Warp::Tube.is_phase());
         assert!(!Warp::RmFilter2.is_spectral() && Warp::SpecDetune.is_spectral());
+        assert_eq!(Warp::VocodeSub.listens(), Some((true, CrossSource::Sub)));
+        assert_eq!(Warp::MaskFilter2.source(), Some(CrossSource::Filter2));
+        assert_eq!(Warp::Tube.source(), None);
+        for (w, kinds) in [(Warp::Sync, "W"), (Warp::Mirror, "WP"), (Warp::Tube, "WSMGP"), (Warp::SelfPd, "WSMGP"), (Warp::FmpSub, "WSMGP"), (Warp::SpecSmear, "P"), (Warp::Off, "WSMGP")] {
+            let suits: String = OscKind::ALL.iter().zip("WSMGP".chars()).filter(|(k, _)| w.suits(**k)).map(|(_, c)| c).collect();
+            assert_eq!(suits, kinds, "{w:?}");
+        }
     }
 
     #[test]

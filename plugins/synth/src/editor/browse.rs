@@ -531,7 +531,7 @@ impl Kit<'_> {
     fn give(&mut self, want: Want, x: Opened) {
         let kind = |i: usize| spec::osc(i, o::KIND);
         let play = |k: &Self, i: usize, to: OscKind| {
-            k.put_param(kind(i), to.index() as f32);
+            k.set_kind(i, to);
             k.put_param(spec::osc(i, o::ON), 1.0);
         };
         match (want, x) {

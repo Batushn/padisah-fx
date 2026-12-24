@@ -11,10 +11,11 @@ pub mod filter;
 pub mod lfo;
 pub mod osc;
 pub mod shaper;
+pub mod spectral;
 pub mod voice;
 
 use crate::fx::{self, FxTick};
-use crate::names::LfoMode;
+use crate::names::{LfoMode, OscKind};
 use crate::patch::Src;
 use crate::program::Program;
 use crate::spec::{self, g, l, ARP, LFOS, MACRO, MACROS, OSCS};
@@ -29,7 +30,7 @@ pub const MAX_BLOCK: usize = 32;
 pub const TICK: usize = 16;
 /// Voices that may sound; a few more fade out behind them.
 pub const MAX_VOICES: usize = 32;
-const POOL: usize = MAX_VOICES + 8;
+pub const POOL: usize = MAX_VOICES + 8;
 
 /// The song's clock at the start of a block.
 #[derive(Clone, Copy, Debug)]
@@ -169,7 +170,37 @@ impl Synth {
         } else {
             p.adopt(&mut self.program);
         }
-        std::mem::replace(&mut self.program, p)
+        let mut old = std::mem::replace(&mut self.program, p);
+        // what no voice needs any more goes where it can be dropped
+        for o in self.voices.iter_mut().filter(|v| !v.active).flat_map(|v| &mut v.oscs) {
+            if old.spectral.len() < old.spectral.capacity() {
+                old.spectral.extend(o.spectral.take());
+            }
+        }
+        old
+    }
+
+    /// Hands every sounding voice what its spectral oscillators work with.
+    fn lend(&mut self) {
+        for i in 0..OSCS {
+            let b = spec::osc(i, 0);
+            if self.base[b + spec::o::ON] < 0.5 || OscKind::at(self.base[b + spec::o::KIND]) != OscKind::Spectral {
+                continue;
+            }
+            for k in 0..POOL {
+                if !self.voices[k].active || self.voices[k].oscs[i].spectral.is_some() {
+                    continue;
+                }
+                let mut free = self.program.spectral.pop();
+                if free.is_none() {
+                    free = self.voices.iter_mut().filter(|v| !v.active).flat_map(|v| &mut v.oscs).find_map(|o| o.spectral.take());
+                }
+                if let Some(mut s) = free {
+                    s.start(self.notes as u32 ^ (k as u32) << 16);
+                    self.voices[k].oscs[i].spectral = Some(s);
+                }
+            }
+        }
     }
 
     pub fn program(&self) -> &Program {
@@ -509,6 +540,7 @@ impl Synth {
         }
         self.beat += beats;
 
+        self.lend();
         let hot = n * self.factor;
         let rate = self.rate * self.factor as f32;
         for c in self.mix.iter_mut().flatten() {

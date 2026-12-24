@@ -82,6 +82,8 @@ const ENGINE_PARAMS: &[(&str, usize)] = &[
     ("kParamFreqHi", o::FREQ_HI),
     ("kParamSpecFltShift", o::SFLT_SHIFT),
     ("kParamSpecFltWetDry", o::SFLT_MIX),
+    ("kParamLoHiIsSmooth", o::BAND_SOFT),
+    ("kParamLoHiIsPost", o::BAND_LATE),
     ("kParamGrainReverse", o::REVERSE),
 ];
 
@@ -306,7 +308,7 @@ impl Reader<'_> {
                 OscKind::Spectral => "SpectralOsc",
             });
             self.copy(&engine, ENGINE_PARAMS, osc(i, 0));
-            if kind != OscKind::Wavetable && kind != OscKind::Multisample && param(&engine, "kParamRandomPhase").is_null() {
+            if kind != OscKind::Wavetable && param(&engine, "kParamRandomPhase").is_null() {
                 self.patch.put(osc(i, o::RAND), 0.0);
             }
             if let Some(d) = param(&engine, "kParamDensity").num() {
@@ -327,6 +329,21 @@ impl Reader<'_> {
             }
             for (k, c) in curves(table.get("flex")).into_iter().enumerate().take(2) {
                 self.patch.remaps[i][k] = c;
+            }
+
+            // a filter of one point is none
+            if let Some(c) = curves(nest("SpectralOsc").get("flex")).into_iter().next().filter(|c| c.points.len() > 1) {
+                self.patch.masks[i] = c;
+            }
+            for (name, at) in [("kParamWarpMenu", o::WARP1), ("kParamWarpMenu2", o::WARP2)] {
+                let w = Warp::at(self.patch.values[osc(i, at)]);
+                let osc = ["A", "B", "C"][i];
+                if w != Warp::Off && !w.suits(kind) {
+                    self.note(format!("Warp \"{}\" of oscillator {osc} does nothing to a {} one here", w.show(), kind.show().to_lowercase()));
+                }
+                if let Some(t) = param(&engine, name).text().filter(|t| Warp::stands_in(t)) {
+                    self.note(format!("Warp \"{}\" of oscillator {osc} plays as {}", t.trim_start_matches('k'), w.show()));
+                }
             }
 
             for name in ["SampleOsc", "GranularOsc", "SpectralOsc"] {
@@ -647,6 +664,16 @@ fn audio(v: &Value, module: &Value) -> Option<Audio> {
     Some(Audio { rate, channels: channels.into_iter().map(fix).collect(), looped: None, root })
 }
 
+fn read(body: &Value) -> (Patch, Vec<String>) {
+    let mut r = Reader { body, patch: Patch::default(), notes: Vec::new() };
+    r.oscillators();
+    r.modules();
+    r.arp();
+    r.racks();
+    r.matrix();
+    (r.patch, r.notes)
+}
+
 /// Reads a `.SerumPreset`.
 pub fn import(bytes: &[u8]) -> Result<Imported, String> {
     let f = file::open(bytes)?;
@@ -654,19 +681,13 @@ pub fn import(bytes: &[u8]) -> Result<Imported, String> {
     if kind != "SerumPreset" {
         return Err(format!("this is a {kind} file, not a preset"));
     }
-    let mut r = Reader { body: &f.body, patch: Patch::default(), notes: Vec::new() };
-    r.oscillators();
-    r.modules();
-    r.arp();
-    r.racks();
-    r.matrix();
-    let mut patch = r.patch;
+    let (mut patch, notes) = read(&f.body);
     let text = |k: &str| f.header.get(k).and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
     patch.name = text("presetName");
     patch.author = text("presetAuthor");
     patch.about = text("presetDescription");
     patch.tags = f.header.get("tags").and_then(|t| t.as_array()).map(|t| t.iter().filter_map(|x| x.as_str()).map(String::from).collect()).unwrap_or_default();
-    Ok(Imported { patch, notes: r.notes })
+    Ok(Imported { patch, notes })
 }
 
 #[cfg(test)]
@@ -685,6 +706,40 @@ mod tests {
         assert!(import(b"XferJson\0").is_err());
         assert!(import(b"XferJson\0\x02\0\0\0\0\0\0\0{}\0\0\0\0\0\0\0\0junk").is_err());
         assert!(import(&[b"XferJson\0".as_slice(), &[0xff; 8]].concat()).is_err());
+    }
+
+    #[test]
+    fn a_spectral_oscillator_comes_over() {
+        let map = |l: Vec<(&str, Value)>| Value::Map(l.into_iter().map(|(k, v)| (k.to_string(), v)).collect());
+        let text = |t: &str| Value::Text(t.into());
+        let flex = map(vec![("xVals", Value::Floats(vec![0.0, 0.5, 1.0])), ("yVals", Value::Floats(vec![1.0, 0.0, 1.0])), ("curveVals", Value::Floats(vec![0.5; 3]))]);
+        let engine = map(vec![
+            (
+                "plainParams",
+                map(vec![
+                    ("kParamWarpMenu", text("kMask_NOISE")),
+                    ("kParamWarp", Value::Float(0.6)),
+                    ("kParamWarpMenu2", text("kPeakOctaveUp")),
+                    ("kParamFreqLo", Value::Float(200.0)),
+                    ("kParamSpecFltShift", Value::Float(-25.0)),
+                ]),
+            ),
+            ("flex", flex),
+            ("samplePath", text("Tonal\\Bell.wav")),
+        ]);
+        let osc0 = map(vec![("plainParams", map(vec![("kParamType", text("kOsc_Spectral")), ("kParamScanRate", Value::Float(50.0))])), ("SpectralOsc0", engine)]);
+        let bent = map(vec![("plainParams", map(vec![("kParamWarpMenu", text("kBendPos"))]))]);
+        let osc1 = map(vec![("plainParams", map(vec![("kParamType", text("kOsc_Sample"))])), ("SampleOsc1", bent)]);
+        let (p, notes) = read(&map(vec![("Oscillator0", osc0), ("Oscillator1", osc1)]));
+        let v = |k: usize| p.values[osc(0, k)];
+        assert_eq!(OscKind::at(v(o::KIND)), OscKind::Spectral);
+        assert_eq!((Warp::at(v(o::WARP1)), v(o::AMT1)), (Warp::MaskNoise, 0.6));
+        assert_eq!((v(o::SCAN), v(o::SFLT_SHIFT)), (50.0, -25.0));
+        assert!((spec::cutoff_hz(v(o::FREQ_LO)) - 200.0).abs() < 1.0);
+        assert_eq!(p.samples[0].path, "Tonal/Bell.wav");
+        assert_eq!([0.0, 0.5, 1.0].map(|x| p.masks[0].at(x)), [0.0, 1.0, 0.0]);
+        assert_eq!(Patch::from_json(&p.to_json()).unwrap().masks, p.masks);
+        assert!(notes.iter().any(|n| n.contains("PeakOctaveUp")) && notes.iter().any(|n| n.contains("Bend +")), "{notes:?}");
     }
 
     /// Reads every preset under `$PADISAH_SERUM_CORPUS` (not part of the

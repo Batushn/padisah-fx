@@ -72,7 +72,7 @@ pub struct Voice {
     amp: Env,
     envs: [Env; ENVS],
     lfos: [Lfo; LFOS],
-    oscs: [Osc; OSCS],
+    pub oscs: [Osc; OSCS],
     noise: Noise,
     sub: Sub,
     filters: [Filter; FILTERS],
@@ -488,7 +488,7 @@ impl Voice {
                 continue;
             }
             for w in [o::WARP1, o::WARP2] {
-                if let Some((_, s)) = Warp::at(v[spec::osc(i, w)]).cross() {
+                if let Some(s) = Warp::at(v[spec::osc(i, w)]).source() {
                     let k = other(i, s);
                     wanted[k] = true;
                     if k < OSCS {

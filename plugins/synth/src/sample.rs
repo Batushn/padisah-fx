@@ -111,6 +111,21 @@ impl Sample {
         [a, if l.len() > 1 { one(&l[1]) } else { a }]
     }
 
+    /// The samples in one cycle of the root note.
+    pub fn cycle(&self) -> f32 {
+        self.rate / (440.0 * 2f32.powf((self.root.unwrap_or(60.0) - 69.0) / 12.0))
+    }
+
+    /// Both channels at `level` or the smallest there is, and which it was.
+    pub fn level(&self, level: usize) -> (usize, [&[f32]; 2]) {
+        let i = level.min(LEVELS - 1);
+        let l = &self.levels[i];
+        let plain = |c: &'_ Vec<f32>| PAD..c.len() - PAD;
+        let a = &l[0];
+        let b = l.get(1).unwrap_or(a);
+        (i, [&a[plain(a)], &b[plain(b)]])
+    }
+
     /// The left channel as it came.
     pub fn plain(&self) -> &[f32] {
         &self.levels[0][0][PAD..PAD + self.frames]

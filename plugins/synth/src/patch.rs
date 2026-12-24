@@ -473,6 +473,8 @@ pub struct Patch {
     pub lfos: Vec<LfoShape>,
     /// Drawn remap curves of the two warps of each oscillator.
     pub remaps: [[Curve; 2]; OSCS],
+    /// Drawn filters of the spectral oscillators, 20 Hz to 20 kHz.
+    pub masks: [Curve; OSCS],
     pub slots: Vec<Slot>,
     /// Main, bus 1, bus 2.
     pub racks: [Vec<Module>; 3],
@@ -529,6 +531,7 @@ impl Default for Patch {
             noise: Source::default(),
             lfos: vec![LfoShape::default(); LFOS],
             remaps: Default::default(),
+            masks: std::array::from_fn(|_| Self::open()),
             slots: vec![Slot::default(); SLOTS],
             racks: Default::default(),
             macros: Default::default(),
@@ -541,6 +544,11 @@ impl Default for Patch {
 }
 
 impl Patch {
+    /// A drawn filter that lets everything through.
+    pub fn open() -> Curve {
+        Curve::new(&[(0.0, 1.0), (1.0, 1.0)])
+    }
+
     pub fn get(&self, id: &str) -> f32 {
         self.values[spec::find(id).unwrap_or_else(|| panic!("no parameter {id}"))]
     }
@@ -677,6 +685,8 @@ struct File {
     lfos: BTreeMap<usize, LfoShape>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     remaps: Vec<[Curve; 2]>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    masks: Vec<Curve>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     matrix: BTreeMap<usize, SlotFile>,
     racks: Vec<Vec<ModuleFile>>,
@@ -803,6 +813,7 @@ impl From<Patch> for File {
             multis: if p.multis.iter().all(|m| m.is_empty()) { Vec::new() } else { p.multis.to_vec() },
             lfos: p.lfos.iter().enumerate().filter(|(_, l)| **l != LfoShape::default()).map(|(i, l)| (i + 1, l.clone())).collect(),
             remaps: if p.remaps.iter().flatten().all(|c| c.is_line()) { Vec::new() } else { p.remaps.to_vec() },
+            masks: if p.masks.iter().all(|c| *c == Patch::open()) { Vec::new() } else { p.masks.to_vec() },
             macros: if p.macros.iter().all(|m| m.is_empty()) { Vec::new() } else { p.macros.to_vec() },
             arp_beats: (!p.arp_notes.is_empty()).then_some(p.arp_beats),
             matrix,
@@ -843,6 +854,9 @@ impl From<File> for Patch {
             }
         }
         for (to, from) in p.remaps.iter_mut().zip(f.remaps) {
+            *to = from;
+        }
+        for (to, from) in p.masks.iter_mut().zip(f.masks) {
             *to = from;
         }
         for (to, from) in p.macros.iter_mut().zip(f.macros) {

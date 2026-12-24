@@ -133,11 +133,12 @@ impl Reader {
                         ("set", Some(i), _) => {
                             instruments::SETS.iter().find(|n| **n == value)?;
                             self.p.multis[i] = Multi { path: format!("own:{value}"), ..Multi::default() };
-                            self.p.set(&format!("{tag}kind"), 2.0);
+                            self.p.set(&format!("{tag}kind"), 2.0).set(&format!("{tag}rand"), 0.0);
                         }
                         ("sample", Some(i), _) => {
                             instruments::SETS.iter().chain(instruments::NOISES).find(|n| **n == value)?;
                             self.p.samples[i] = Source::named(format!("own:{value}"));
+                            self.p.set(&format!("{tag}rand"), 0.0);
                         }
                         ("sample", None, None) if part == "noise" => {
                             instruments::NOISES.iter().find(|n| **n == value)?;

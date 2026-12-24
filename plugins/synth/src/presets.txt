@@ -373,6 +373,35 @@ macro: Room 30 > p_reverb.mix 50
 fx: p_saturator Lo-fi Keys, drive 8 dB
 fx: p_reverb Vintage Chamber, mix 16%
 
+= Frozen Choir: One breath of a choir, held for as long as you like.
+a: sample Choir, kind Spectral, loop Ping-pong, loop_start 25, loop_end 70, scan 14, unison 3, detune 0.1, width 100, warp1 Smear, amt1 30%, level 0 dB
+b: sample Choir, kind Spectral, loop Forward, loop_start 30, loop_end 60, scan 6, oct 1, warp1 Shepard, amt1 20%, level -10 dB, to Filter
+f1: kind Low 12, cutoff 4 kHz, reso 5
+lfo1: rate 0.06 Hz, shape Triangle, mode Free
+all: volume -4.6 dB, poly 8, amp 70%, rand_pan 25
+env1: attack 420 ms, sustain 0 dB, release 2.4 s
+mod: LFO 1 > b_amt1 60, a_amt1 12 both
+mod: Mod wheel > f1_cutoff 25
+mod: Velocity > amp 20
+macro: Blur 0 > a_amt1 60
+macro: Ice 30 > b_level 45
+macro: Hall 45 > p_reverb.mix 50
+fx: p_reverb Cathedral, decay 7 s, mix 24%
+
+= Glass Orbit: Bowed strings taken apart and hung far from each other.
+a: sample Strings, kind Spectral, loop Forward, loop_start 20, loop_end 75, loop_fade 60, scan 25, unison 2, detune 0.06, width 100, warp1 Spectral detune, amt1 45%, warp2 Spectral comb, amt2 25%, level -3 dB
+sub: shape Sine, level -20 dB, to Filter
+f1: kind High 6, cutoff 120 Hz
+lfo1: rate 0.09 Hz, shape Sine, mode Free
+all: volume -2.6 dB, poly 8, amp 70%, rand_pan 30
+env1: attack 450 ms, sustain 0 dB, release 1.8 s
+mod: LFO 1 > a_amt2 40 both
+mod: Velocity > amp 25
+macro: Shatter 0 > a_amt1 50
+macro: Orbit 30 > a_amt2 40
+macro: Hall 40 > p_reverb.mix 45
+fx: p_reverb Big Hall, decay 5 s, mix 22%
+
 # Keys
 
 = Tine Piano: The stage piano with the soft bark when you dig in.
@@ -691,6 +720,21 @@ macro: Beating 30 > b_fine 15, lfo1_rate 8
 macro: Stone 50 > p_reverb.mix 50
 fx: p_reverb Cathedral, decay 11 s, mix 28%
 
+= Ice Mallets: Struck bars whose overtones fly apart.
+a: sample Mallets, kind Spectral, warp1 Spread, amt1 22%, warp2 Add harmonics, amt2 20%, level -4 dB
+b: wave Default Shapes, pos 0, rand 0, level -24 dB, to Main
+all: volume -6.8 dB, poly 12, amp 60%, rand_pan 40
+env1: attack 0.5 ms, decay 3 s, sustain -inf dB, release 1.4 s
+env2: attack 0 ms, decay 500 ms, sustain -inf dB, release 300 ms
+mod: Env 2 > a_amt1 15
+mod: Velocity > amp 45, a_amt2 15
+macro: Spread 20 > a_amt1 55
+macro: Frost 20 > a_amt2 50
+macro: Echo 25 > delay.mix 45
+macro: Hall 30 > p_reverb.mix 45
+fx: delay, mode Ping-pong, feed 38, mix 10
+fx: p_reverb Big Hall, decay 3.4 s, mix 18%
+
 # Arps & motion
 
 = Sixteen Steps: Hold a chord and it walks over two octaves.
@@ -815,6 +859,22 @@ a: warp1 Bend +/-, amt1 0%
 fx: p_compressor Vocal Upfront
 fx: p_delay Vocal Throw, mix 14%
 fx: p_reverb Vocal Plate, mix 16%
+
+= Talking Strings: A string section that says what the second oscillator tells it.
+a: sample Strings, kind Spectral, loop Ping-pong, loop_start 20, loop_end 70, scan 60, unison 2, detune 0.07, width 90, warp1 Vocode (next osc), amt1 90%, level -4 dB
+b: wave Growl, pos 40, rand 0, level -inf dB, to None
+lfo1: beat 1/2, shape Talk
+all: volume -8 dB, poly 8, amp 70%
+env1: attack 40 ms, sustain 0 dB, release 420 ms
+mod: LFO 1 > b_pos 70
+mod: Velocity > amp 30
+macro: Words 30 > b_pos 50
+macro: Speech 60 > a_amt1 20
+macro: Echo 20 > delay.mix 45
+macro: Room 30 > p_reverb.mix 40
+fx: p_compressor Drum Bus Glue
+fx: delay, mode Ping-pong, feed 30, mix 8
+fx: p_reverb Vocal Plate, mix 14%
 
 # Drums & effects
 

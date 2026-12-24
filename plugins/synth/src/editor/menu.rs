@@ -44,7 +44,7 @@ pub struct Menu {
 pub fn group_of(s: &Spec, i: usize) -> &'static str {
     use crate::names::{FilterKind, Warp};
     let Show::Choice(names) = s.show else { return "" };
-    if std::ptr::eq(names, FilterKind::NAMES) {
+    if names == FilterKind::NAMES {
         let k = FilterKind::ALL[i];
         return match k {
             _ if k <= FilterKind::L24 => "Low",
@@ -60,7 +60,7 @@ pub fn group_of(s: &Spec, i: usize) -> &'static str {
             _ => "Character",
         };
     }
-    if std::ptr::eq(names, Warp::NAMES) {
+    if names == Warp::NAMES {
         let w = Warp::ALL[i];
         return match w {
             _ if w <= Warp::Dlm => "Phase",
@@ -69,6 +69,7 @@ pub fn group_of(s: &Spec, i: usize) -> &'static str {
             _ if w <= Warp::PdFilter2 && w >= Warp::PdA => "Phase distortion",
             _ if w <= Warp::PdFilter2 => "FM",
             _ if w <= Warp::RmFilter2 => "AM and ring",
+            _ if w >= Warp::VocodeA => "Vocode and mask",
             _ => "Spectral",
         };
     }
@@ -186,5 +187,21 @@ impl Kit<'_> {
         } else if !away && !escape && self.s.menu.is_none() {
             self.s.menu = Some(m);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::names::{FilterKind, Warp};
+    use crate::spec::{self, f, o};
+
+    #[test]
+    fn the_long_lists_have_headings() {
+        let of = |i: usize, k: usize| group_of(&spec::specs()[i], k);
+        let warp = spec::osc(2, o::WARP2);
+        assert_eq!(["Phase", "Distortion", "Vocode and mask"], [Warp::Off, Warp::Tube, Warp::MaskSub].map(|w| of(warp, w.index())));
+        assert_eq!(of(spec::filter(1, f::KIND), FilterKind::CombP.index()), "Comb");
+        assert_eq!(of(spec::osc(0, o::KIND), 1), "");
     }
 }

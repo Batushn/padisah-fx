@@ -51,6 +51,8 @@ impl Tab {
 pub enum Drawn {
     /// An oscillator's remap warp: which one, and its first or second warp.
     Remap(usize, usize),
+    /// The spectral filter of an oscillator.
+    Mask(usize),
     /// The X-shaper of an effect, start and end.
     Shaper(u32, usize),
     Velocity,
@@ -691,6 +693,7 @@ impl Kit<'_> {
     pub fn draw(&mut self, which: Drawn, rect: Rect, grid: (u32, u32)) {
         let get = |p: &Patch| match which {
             Drawn::Remap(i, k) => p.remaps[i][k].clone(),
+            Drawn::Mask(i) => p.masks[i].clone(),
             Drawn::Shaper(uid, k) => p.module(uid).map(|m| m.shapers[k].clone()).unwrap_or_default(),
             Drawn::Velocity => p.velocity.clone(),
             Drawn::Keys => p.keys.clone(),
@@ -701,6 +704,7 @@ impl Kit<'_> {
         let Some(c) = self.curve(&format!("{which:?}"), rect, &now, grid, None) else { return };
         self.edit(|p| match which {
             Drawn::Remap(i, k) => p.remaps[i][k] = c,
+            Drawn::Mask(i) => p.masks[i] = c,
             Drawn::Shaper(uid, k) => {
                 if let Some(m) = p.module_mut(uid) {
                     m.shapers[k] = c;

@@ -4,11 +4,12 @@
 
 use super::edges::{Corners, Tail};
 use super::shaper::{self, sin_turn};
+use super::spectral::{Ask, Round, Spectral};
 use super::MAX_BLOCK;
 use crate::names::*;
 use crate::patch::Multi;
 use crate::sample::{MultiSet, Sample};
-use crate::spec::o;
+use crate::spec::{self, o};
 use crate::wave::{Cycle, Wavetable};
 use std::sync::Arc;
 
@@ -23,6 +24,8 @@ pub struct OscSource {
     pub multi: Multi,
     /// The drawn remap curves as lookups of 257 points.
     pub remap: [Vec<f32>; 2],
+    /// The spectral filter's curve in as many points, or nothing.
+    pub mask: Vec<f32>,
 }
 
 /// The other signals an oscillator may be modulated with, one block each.
@@ -177,6 +180,43 @@ struct Moved {
     tail: Tail,
 }
 
+/// What modulation at audio rate does to the reading of a sample, whose
+/// cycle is one of its root note.
+pub struct Push {
+    pub speed: [f32; MAX_BLOCK],
+    /// Cycles ahead, and as many times the last sample ahead of that.
+    pub off: [f32; MAX_BLOCK],
+    pub own: [f32; MAX_BLOCK],
+}
+
+impl Push {
+    /// `amounts` before the block and at its end. None if no warp moves the
+    /// reading.
+    fn new(warps: [Warp; 2], amounts: impl Fn(usize) -> (f32, f32), n: usize, x: &Cross) -> Option<Self> {
+        let mut p: Option<Self> = None;
+        for (k, w) in warps.into_iter().enumerate() {
+            let own = matches!(w, Warp::SelfPd | Warp::Dlm);
+            let cross = w.cross().filter(|(c, _)| !matches!(c, CrossKind::Am | CrossKind::Rm));
+            if !own && cross.is_none() {
+                continue;
+            }
+            let p = p.get_or_insert(Self { speed: [1.0; MAX_BLOCK], off: [0.0; MAX_BLOCK], own: [0.0; MAX_BLOCK] });
+            let (a, b) = amounts(k);
+            for i in 0..n {
+                let w = a + (b - a) * (i + 1) as f32 / n as f32;
+                match cross.map(|(c, s)| (c, x.get(s)[i])) {
+                    None => p.own[i] += w * 0.75,
+                    Some((CrossKind::FmExp, m)) => p.speed[i] *= 2f32.powf((m * w * 5.0).clamp(-8.0, 8.0)),
+                    Some((CrossKind::FmLinear, m)) => p.speed[i] *= (1.0 + m * w * 8.0).max(0.0),
+                    Some((CrossKind::Fm, m)) => p.off[i] += m * 2.0 * w.powf(1.3),
+                    Some((_, m)) => p.off[i] += m * w,
+                }
+            }
+        }
+        p
+    }
+}
+
 /// The part of a voice that belongs to one oscillator.
 pub struct Osc {
     phase: [f32; MAX_UNISON],
@@ -189,6 +229,14 @@ pub struct Osc {
     /// Playing backwards at the moment (ping-pong).
     back: [[bool; MAX_UNISON]; 4],
     ended: [[bool; MAX_UNISON]; 4],
+    /// The last sample of each, for warps that listen to themselves.
+    heard: [[f32; MAX_UNISON]; 4],
+    /// How often it came to an end of the loop, up to 255.
+    turns: [u8; MAX_UNISON],
+    /// Which copy of the sample the spectral engine reads.
+    level: usize,
+    /// Lent while a note needs it.
+    pub spectral: Option<Box<Spectral>>,
     regions: [Option<usize>; 4],
     region_env: [super::env::Env; 4],
     grains: Box<[Grain; GRAINS]>,
@@ -250,6 +298,10 @@ impl Osc {
             pos: [[0.0; MAX_UNISON]; 4],
             back: [[false; MAX_UNISON]; 4],
             ended: [[false; MAX_UNISON]; 4],
+            heard: [[0.0; MAX_UNISON]; 4],
+            turns: [0; MAX_UNISON],
+            level: 0,
+            spectral: None,
             regions: [None; 4],
             region_env: Default::default(),
             grains: Box::new([Grain::default(); GRAINS]),
@@ -290,12 +342,17 @@ impl Osc {
         }
         self.back = Default::default();
         self.ended = Default::default();
+        self.heard = Default::default();
+        self.turns = Default::default();
         self.grains.iter_mut().for_each(|g| g.left = 0.0);
         self.grain_wait = 0.0;
         self.scan = 0.0;
         self.regions = [None; 4];
         let start = (v[o::START] / 100.0).clamp(0.0, 1.0);
         let end = (v[o::END] / 100.0).clamp(start, 1.0);
+        // where a unison voice starts against the others
+        let count = v[o::UNISON].round().clamp(1.0, MAX_UNISON as f32);
+        let span = |u: usize| if count > 1.0 { (u as f32 / (count - 1.0) - 0.5) * v[o::SPAN] / 100.0 } else { 0.0 };
         match OscKind::at(v[o::KIND]) {
             OscKind::Multisample => {
                 if let Some(set) = &src.set {
@@ -306,7 +363,8 @@ impl Osc {
                         self.region_env[l].reset();
                         self.region_env[l].trigger();
                         for u in 0..MAX_UNISON {
-                            let late = self.roll() * v[o::UNI_START] / 100.0 * r.sample.rate * 0.05;
+                            // within a cycle, and within 50 ms
+                            let late = self.roll() * rand * r.sample.rate / 440.0 * 2f32.powf((69.0 - r.root) / 12.0) + self.roll() * v[o::UNI_START] / 100.0 * r.sample.rate * 0.05;
                             self.pos[l][u] = (r.offset + late) as f64;
                         }
                     }
@@ -318,10 +376,21 @@ impl Osc {
                     let back = v[o::REVERSE] > 0.5;
                     for u in 0..MAX_UNISON {
                         let late = self.roll() * rand + self.roll() * v[o::UNI_START] / 100.0;
-                        let x = start + (end - start) * if back { 1.0 - late.min(1.0) } else { late.min(1.0) };
+                        let late = (late + span(u)).clamp(0.0, 1.0);
+                        let x = start + (end - start) * if back { 1.0 - late } else { late };
                         self.pos[0][u] = (x * n) as f64;
                         self.back[0][u] = back;
                     }
+                }
+            }
+            OscKind::Spectral => {
+                // kept from the start marker and the position knob, in parts
+                // of the whole sample
+                let back = (v[o::REVERSE] > 0.5) != (v[o::SCAN] < 0.0);
+                for u in 0..MAX_UNISON {
+                    let late = self.roll() * v[o::UNI_START] / 100.0 + span(u);
+                    let x = if back && v[o::SCAN_POS] <= 0.0 { 1.0 - late } else { late };
+                    self.pos[0][u] = (x * (end - start)) as f64;
                 }
             }
             _ => {}
@@ -346,10 +415,10 @@ impl Osc {
         }
         match OscKind::at(t.v[o::KIND]) {
             OscKind::Wavetable => self.wavetable(t, src, x, &now),
-            OscKind::Sample => self.sampled(t, src),
-            OscKind::Multisample => self.multisampled(t, src),
-            OscKind::Granular => self.granular(t, src, false),
-            OscKind::Spectral => self.granular(t, src, true),
+            OscKind::Sample => self.sampled(t, src, x, &now),
+            OscKind::Multisample => self.multisampled(t, src, x, &now),
+            OscKind::Granular => self.granular(t, src, x, &now),
+            OscKind::Spectral => self.partials(t, src, x, &now),
         }
         if OscKind::at(t.v[o::KIND]) != OscKind::Wavetable {
             self.shape_whole(t, x, &now);
@@ -580,7 +649,7 @@ impl Osc {
     fn shape_whole(&mut self, t: &OscTick, x: &Cross, now: &Glide) {
         for k in 0..2 {
             let w = Warp::at(t.v[[o::WARP1, o::WARP2][k]]);
-            if w == Warp::Off || w.is_phase() {
+            if w == Warp::Off || w.is_phase() || w.is_spectral() {
                 continue;
             }
             let var = t.v[[o::VAR1, o::VAR2][k]];
@@ -596,7 +665,21 @@ impl Osc {
 
     // ---------------------------------------------------------- samples
 
-    fn sampled(&mut self, t: &OscTick, src: &OscSource) {
+    /// The amounts of the warps for a unison voice, before the block and at
+    /// its end.
+    fn amounts(&self, u: usize, v: &[f32], now: &Glide) -> [(f32, f32); 2] {
+        std::array::from_fn(|k| {
+            let side = self.spread.at[u] * v[[o::SPREAD1, o::SPREAD2][k]] / 200.0;
+            ((self.was.amt[k] + side).clamp(0.0, 1.0), (now.amt[k] + side).clamp(0.0, 1.0))
+        })
+    }
+
+    fn push(&self, u: usize, t: &OscTick, x: &Cross, now: &Glide) -> Option<Push> {
+        let a = self.amounts(u, t.v, now);
+        Push::new([Warp::at(t.v[o::WARP1]), Warp::at(t.v[o::WARP2])], |k| a[k], t.n, x)
+    }
+
+    fn sampled(&mut self, t: &OscTick, src: &OscSource, x: &Cross, now: &Glide) {
         let Some(s) = &src.sample else { return };
         let v = t.v;
         let n = s.frames() as f32;
@@ -622,12 +705,22 @@ impl Osc {
             let (gl, gr) = (self.spread.left[u], self.spread.right[u]);
             let mut p = self.pos[0][u];
             let mut back = self.back[0][u];
+            let push = self.push(u, t, x, now);
+            let cycle = s.cycle();
             for i in 0..t.n {
-                let mut y = s.read(level, p);
+                let (mut step, mut q) = (step, p);
+                if let Some(push) = &push {
+                    step *= push.speed[i];
+                    q += ((push.off[i] + push.own[i] * self.heard[0][u]) * cycle) as f64;
+                    if looping && self.turns[u] > 0 && q < ls as f64 {
+                        q += (le - ls) as f64;
+                    }
+                }
+                let mut y = s.read(level, q);
                 if looping && fade > 1.0 && !back && p as f32 > le - fade && mode != LoopMode::PingPong {
                     // the end of the loop dissolves into what leads to its start
                     let m = ((p as f32 - (le - fade)) / fade).min(1.0);
-                    let z = s.read(level, p - (le - ls) as f64);
+                    let z = s.read(level, q - (le - ls) as f64);
                     y = [y[0] + (z[0] - y[0]) * m, y[1] + (z[1] - y[1]) * m];
                 }
                 // no click where a cut begins or ends
@@ -635,9 +728,11 @@ impl Osc {
                 self.left[i] += y[0] * gl * edge;
                 self.right[i] += y[1] * gr * edge;
                 self.mono[i] += (y[0] + y[1]) * 0.5 * self.spread.mono * edge;
+                self.heard[0][u] = (y[0] + y[1]) * 0.5;
                 p += if back { -step as f64 } else { step as f64 };
                 if looping {
                     if !back && p as f32 >= le {
+                        self.turns[u] = self.turns[u].saturating_add(1);
                         match mode {
                             LoopMode::PingPong => {
                                 p = 2.0 * le as f64 - p;
@@ -666,7 +761,7 @@ impl Osc {
         self.at = (self.pos[0][0] / n.max(1.0) as f64) as f32;
     }
 
-    fn multisampled(&mut self, t: &OscTick, src: &OscSource) {
+    fn multisampled(&mut self, t: &OscTick, src: &OscSource, x: &Cross, now: &Glide) {
         let Some(set) = &src.set else { return };
         for l in 0..4 {
             let Some(r) = self.regions[l].and_then(|i| set.regions.get(i)) else { continue };
@@ -695,13 +790,20 @@ impl Osc {
                 let level = Sample::level_for(step as f32);
                 let (gl, gr) = (self.spread.left[u] * pl * gain, self.spread.right[u] * pr * gain);
                 let mut p = self.pos[l][u];
+                let push = self.push(u, t, x, now);
+                let cycle = s.rate / (440.0 * 2f32.powf((r.root - 69.0) / 12.0));
                 for i in 0..t.n {
-                    let mut y = s.read(level, p);
+                    let (mut step, mut q) = (step, p);
+                    if let Some(push) = &push {
+                        step *= push.speed[i] as f64;
+                        q += ((push.off[i] + push.own[i] * self.heard[l][u]) * cycle) as f64;
+                    }
+                    let mut y = s.read(level, q);
                     if let Some((ls, le)) = r.looped {
                         let fade = (r.fade * s.rate).min((le - ls) * 0.5).min(ls);
                         if fade > 1.0 && p as f32 > le - fade {
                             let m = ((p as f32 - (le - fade)) / fade).min(1.0);
-                            let z = s.read(level, p - (le - ls) as f64);
+                            let z = s.read(level, q - (le - ls) as f64);
                             y = [y[0] + (z[0] - y[0]) * m, y[1] + (z[1] - y[1]) * m];
                         }
                         p += step;
@@ -719,6 +821,7 @@ impl Osc {
                     self.left[i] += y[0] * gl * e;
                     self.right[i] += y[1] * gr * e;
                     self.mono[i] += (y[0] + y[1]) * 0.5 * self.spread.mono * e * gain;
+                    self.heard[l][u] = (y[0] + y[1]) * 0.5;
                 }
                 self.pos[l][u] = p;
             }
@@ -728,25 +831,24 @@ impl Osc {
 
     // ---------------------------------------------------------- grains
 
-    /// Clouds of short windows. The spectral oscillator is the same with
-    /// evenly spaced, overlapping ones: time stands apart from pitch.
-    fn granular(&mut self, t: &OscTick, src: &OscSource, even: bool) {
+    /// Clouds of short windows.
+    fn granular(&mut self, t: &OscTick, src: &OscSource, x: &Cross, now: &Glide) {
         let Some(s) = &src.sample else { return };
         let v = t.v;
         let n = s.frames() as f32;
         let (start, end) = (v[o::START] / 100.0, (v[o::END] / 100.0).max(v[o::START] / 100.0 + 0.001));
         let secs = n / s.rate;
-        let len = if even { 0.075 } else { v[o::GRAIN].clamp(0.002, 10.0) };
-        let every = t.rate / if even { 4.0 / len } else { v[o::DENSITY].clamp(0.05, 800.0) };
+        let len = v[o::GRAIN].clamp(0.002, 10.0);
+        let every = t.rate / v[o::DENSITY].clamp(0.05, 800.0);
         let key = if v[o::SCAN_KEY] > 0.5 { 2f32.powf((t.note - 60.0) / 12.0) } else { 1.0 };
         let speed = v[o::SCAN] / 100.0 * key / secs.max(0.001) / t.rate;
         let looping = LoopMode::at(v[o::LOOP]) != LoopMode::Off;
-        let window = if even { GrainWindow::Hann } else { GrainWindow::at(v[o::WINDOW]) };
-        let (shape, skew) = (v[o::WINDOW_AMT] / 100.0, if even { 0.0 } else { v[o::WINDOW_SKEW] / 100.0 });
+        let window = GrainWindow::at(v[o::WINDOW]);
+        let (shape, skew) = (v[o::WINDOW_AMT] / 100.0, v[o::WINDOW_SKEW] / 100.0);
         let base = s.rate / t.rate * 2f32.powf((t.note - s.root.unwrap_or(60.0)) / 12.0);
         // overlapping grains add up like noise
         let overlap = (len * t.rate / every).max(1.0);
-        let level = if even { 0.5 } else { 1.0 / overlap.sqrt() };
+        let level = 1.0 / overlap.sqrt();
         self.grain_wait -= t.n as f32;
         while self.grain_wait <= 0.0 {
             self.grain_wait += every.max(8.0);
@@ -755,8 +857,8 @@ impl Osc {
             if !(0.0..=1.0).contains(&at) && v[o::R_OFFSET] == 0.0 {
                 continue;
             }
-            let at = start + (end - start) * at.clamp(0.0, 1.0);
             let u = if self.spread.count > 1 { (self.roll() * self.spread.count as f32) as usize % self.spread.count } else { 0 };
+            let at = start + (end - start) * (at + self.spread.at[u] * v[o::SPAN] / 200.0).clamp(0.0, 1.0);
             let bend = (self.roll() * 2.0 - 1.0) * v[o::R_PITCH] / 12.0;
             let mut step = base * self.spread.ratio[u] * 2f32.powf(bend);
             let back = v[o::REVERSE] > 0.5;
@@ -777,14 +879,21 @@ impl Osc {
             self.scan = self.scan.rem_euclid(1.0);
         }
         self.at = (start + (end - start) * (v[o::SCAN_POS] / 100.0 + self.scan as f32)).clamp(0.0, 1.0);
+        let push = self.push(0, t, x, now);
+        let cycle = s.cycle();
         for g in self.grains.iter_mut().filter(|g| g.left > 0.0) {
             for i in 0..t.n {
                 let x = 1.0 - g.left / g.len;
                 let w = grain_window(window, x, shape, skew);
-                let y = s.read(g.level as usize, g.pos);
+                let (mut speed, mut q) = (1.0, g.pos);
+                if let Some(push) = &push {
+                    speed = push.speed[i];
+                    q += ((push.off[i] + push.own[i] * self.heard[0][0]) * cycle) as f64;
+                }
+                let y = s.read(g.level as usize, q);
                 self.left[i] += y[0] * w * g.gain[0];
                 self.right[i] += y[1] * w * g.gain[1];
-                g.pos += g.step as f64;
+                g.pos += (g.step * speed) as f64;
                 g.left -= 1.0;
                 if g.left <= 0.0 {
                     break;
@@ -794,6 +903,115 @@ impl Osc {
         for i in 0..t.n {
             self.mono[i] = 0.5 * (self.left[i] + self.right[i]);
         }
+        self.heard[0][0] = self.mono[t.n.max(1) - 1];
+    }
+
+    // -------------------------------------------------------- partials
+
+    /// The spectral engine: pitch, time and every partial by themselves.
+    fn partials(&mut self, t: &OscTick, src: &OscSource, x: &Cross, now: &Glide) {
+        let Some(s) = src.sample.as_ref().filter(|s| s.frames() > 0) else { return };
+        let Some(mut engine) = self.spectral.take() else { return };
+        let v = t.v;
+        let bend = 2f32.powf((t.note - s.root.unwrap_or(60.0)) / 12.0);
+        if self.fresh {
+            // a frame should last about as long whatever the pitch
+            self.level = Sample::level_for(s.rate / 44100.0) + Sample::level_for(s.rate / t.rate * bend * self.spread.ratio[0] / 1.5);
+        }
+        let (level, data) = s.level(self.level);
+        let shrink = 1.0 / (1u32 << level) as f32;
+        let rate = s.rate * shrink;
+        let n = s.frames() as f32 * shrink;
+        let (start, end) = (v[o::START] / 100.0 * n, (v[o::END] / 100.0 * n).max(v[o::START] / 100.0 * n + 16.0));
+        let mode = LoopMode::at(v[o::LOOP]);
+        let (a, b) = (v[o::LOOP_START] / 100.0 * n, v[o::LOOP_END] / 100.0 * n);
+        let (ls, le) = (a.min(b).floor(), b.max(a).floor().max(a.min(b).floor() + 64.0));
+        let looping = match mode {
+            LoopMode::Off => false,
+            LoopMode::Tailed => !self.released,
+            _ => true,
+        };
+        let key = if v[o::SCAN_KEY] > 0.5 { 2f32.powf((t.note - 60.0) / 12.0) } else { 1.0 };
+        let scan = (rate / t.rate * v[o::SCAN] / 100.0 * key * if v[o::REVERSE] > 0.5 { -1.0 } else { 1.0 }) as f64;
+        let knob = v[o::SCAN_POS] / 100.0 * (end - start);
+        let warps = [Warp::at(v[o::WARP1]), Warp::at(v[o::WARP2])];
+        for (k, w) in warps.iter().enumerate() {
+            if let Some((_, s)) = w.listens() {
+                engine.listen(k, &x.get(s)[..t.n]);
+            }
+        }
+        let mut out = [[0.0f32; 2]; MAX_BLOCK];
+        for u in 0..self.spread.count {
+            let amounts = self.amounts(u, v, now);
+            let back = self.back[0][u];
+            let scan = if back { -scan } else { scan };
+            // kept in parts of the sample, so the knobs can move it
+            let from = (start + knob) as f64;
+            let mut at = from + self.pos[0][u] * n as f64;
+            let ask = Ask {
+                data,
+                rate,
+                tone: rate / (s.cycle() * shrink),
+                range: [start as isize, end.ceil() as isize],
+                round: looping.then_some(Round {
+                    from: ls as isize,
+                    to: le as isize,
+                    fade: v[o::LOOP_FADE] / 100.0 * (le - ls) * 0.5,
+                    wrapped: self.turns[u] > 0,
+                    bounce: [mode == LoopMode::PingPong, mode == LoopMode::PingPong || mode == LoopMode::Reverse && self.turns[u] < 2],
+                }),
+                warps: std::array::from_fn(|k| (warps[k], amounts[k].1)),
+                band: [if v[o::FREQ_LO] > 0.001 { spec::cutoff_hz(v[o::FREQ_LO]) } else { 0.0 }, if v[o::FREQ_HI] < 0.999 { spec::cutoff_hz(v[o::FREQ_HI]) } else { 1e6 }],
+                soft: v[o::BAND_SOFT] > 0.5,
+                late: v[o::BAND_LATE] > 0.5,
+                mask: &src.mask,
+                shift: v[o::SFLT_SHIFT] / 100.0,
+                mix: v[o::SFLT_MIX] / 100.0,
+                step: (rate / t.rate * bend * self.spread.ratio[u]).clamp(1e-3, 64.0),
+                at,
+                scan,
+                back: scan < 0.0,
+            };
+            engine.play(u, &ask, self.push(u, t, x, now).as_ref(), &mut out[..t.n]);
+            let (gl, gr) = (self.spread.left[u], self.spread.right[u]);
+            for (i, y) in out[..t.n].iter().enumerate() {
+                self.left[i] += y[0] * gl;
+                self.right[i] += y[1] * gr;
+                self.mono[i] += (y[0] + y[1]) * 0.5 * self.spread.mono;
+            }
+            at += scan * t.n as f64;
+            if looping {
+                let (ls, le) = (ls as f64, le as f64);
+                let len = le - ls;
+                if scan > 0.0 && at >= le {
+                    self.turns[u] = self.turns[u].saturating_add(1);
+                    match mode {
+                        LoopMode::PingPong | LoopMode::Reverse => {
+                            at = (2.0 * le - at).max(ls);
+                            self.back[0][u] = !back;
+                        }
+                        _ => at = ls + (at - ls).rem_euclid(len),
+                    }
+                } else if scan < 0.0 && at <= ls {
+                    self.turns[u] = self.turns[u].saturating_add(1);
+                    if mode == LoopMode::PingPong {
+                        at = (2.0 * ls - at).min(le);
+                        self.back[0][u] = !back;
+                    } else {
+                        at = ls + (at - ls).rem_euclid(len);
+                    }
+                }
+            } else {
+                // past either end nothing comes any more
+                at = at.clamp(start as f64 - 1e4, end as f64 + 1e4);
+            }
+            self.pos[0][u] = (at - from) / n as f64;
+            if u == 0 {
+                self.at = (at / n as f64).clamp(0.0, 1.0) as f32;
+            }
+        }
+        engine.passed(t.n);
+        self.spectral = Some(engine);
     }
 }
 

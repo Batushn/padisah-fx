@@ -5,6 +5,7 @@
 use super::menu::Item;
 use super::View;
 use crate::link::{take, Live};
+use crate::names::{OscKind, Warp};
 use crate::patch::{Dest, Patch, Slot, Src};
 use crate::plugin::SynthParams;
 use crate::spec::{self, Show, Spec};
@@ -424,7 +425,7 @@ impl<'a> Kit<'a> {
             if resp.hovered() && self.wheel && self.s.menu.is_none() {
                 let scroll = self.ui.input(|i| i.raw_scroll_delta.y);
                 if scroll != 0.0 {
-                    self.put(d, (self.value(d) - scroll.signum()).clamp(s.min, s.max));
+                    self.choose(d, (self.value(d) - scroll.signum()).clamp(s.min, s.max));
                 }
             }
             if resp.clicked() {
@@ -444,7 +445,36 @@ impl<'a> Kit<'a> {
         let Some(s) = self.spec(d) else { return Vec::new() };
         let Show::Choice(names) = s.show else { return Vec::new() };
         let now = self.value(d).round() as usize;
-        names.iter().enumerate().map(|(i, n)| Item::new(*n, move |k| k.put(d, i as f32)).group(super::menu::group_of(s, i)).on(i == now)).collect()
+        // an oscillator offers the warps that do something to it
+        let kind = match d {
+            Dest::Param(i) if names == Warp::NAMES => Some(OscKind::at(self.val(i - (i - spec::OSC) % spec::o::LEN + spec::o::KIND))),
+            _ => None,
+        };
+        let fits = |i: usize| i == now || kind.is_none_or(|k| Warp::ALL[i].suits(k));
+        names.iter().enumerate().filter(|(i, _)| fits(*i)).map(|(i, n)| Item::new(*n, move |k| k.choose(d, i as f32)).group(super::menu::group_of(s, i)).on(i == now)).collect()
+    }
+
+    /// Picks from a list.
+    fn choose(&self, d: Dest, v: f32) {
+        if let (Dest::Param(i), Some(Show::Choice(names))) = (d, self.spec(d).map(|s| s.show)) {
+            let (was, now) = (OscKind::at(self.value(d)), OscKind::at(v));
+            if names == OscKind::NAMES && was != now {
+                self.set_kind((i - spec::OSC) / spec::o::LEN, now);
+                return;
+            }
+        }
+        self.put(d, v);
+    }
+
+    /// Has an oscillator play another kind of sound. A recording begins at
+    /// its start, a wave anywhere.
+    pub fn set_kind(&self, i: usize, kind: OscKind) {
+        let at = |k: usize| spec::osc(i, k);
+        let wave = |k: OscKind| k == OscKind::Wavetable;
+        if wave(OscKind::at(self.val(at(spec::o::KIND)))) != wave(kind) {
+            self.put_param(at(spec::o::RAND), if wave(kind) { 100.0 } else { 0.0 });
+        }
+        self.put_param(at(spec::o::KIND), kind.index() as f32);
     }
 
     /// The look of something that opens a list.
@@ -456,7 +486,7 @@ impl<'a> Kit<'a> {
         p.rect_filled(rect, rect.height() * 0.5, back);
         let a = Pos2::new(rect.max.x - 12.0, rect.center().y);
         p.add(Shape::convex_polygon(vec![a + Vec2::new(-3.5, -2.0), a + Vec2::new(3.5, -2.0), a + Vec2::new(0.0, 2.5)], front, egui::Stroke::NONE));
-        fit_left(&p, Pos2::new(rect.min.x + 10.0, rect.center().y), text, 13.0, front, rect.width() - 30.0);
+        fit_left(&p, Pos2::new(rect.min.x + 10.0, rect.center().y), text, 13.0, front, rect.width() - 28.0);
         if resp.hovered() {
             self.ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
         }
