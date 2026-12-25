@@ -230,7 +230,9 @@ fn find_roots() -> Vec<PathBuf> {
         }
     }
     list.retain(|p| p.is_dir());
-    list.dedup();
+    // Wine's Documents is often a link to the real one
+    let mut seen = std::collections::HashSet::new();
+    list.retain(|p| seen.insert(p.canonicalize().unwrap_or_else(|_| p.clone())));
     list
 }
 

@@ -5,7 +5,7 @@
 <h1 align="center">Padisah FX</h1>
 
 <p align="center">
-  Open-source mixing and effect plugins, <b>CLAP</b> and <b>VST3</b>, for Linux, Windows and macOS.<br>
+  Open-source effects and a synthesizer, <b>CLAP</b> and <b>VST3</b>, for Linux, Windows and macOS.<br>
   Each one is a poster with a mascot that listens to your sound.
 </p>
 
@@ -20,12 +20,12 @@
   <a href="https://github.com/Batushn/padisah-fx/releases/latest/download/padisah-fx-linux.zip">Linux</a> ·
   <a href="https://github.com/Batushn/padisah-fx/releases/latest/download/padisah-fx-windows.zip">Windows</a> ·
   <a href="https://github.com/Batushn/padisah-fx/releases/latest/download/padisah-fx-macos.zip">macOS</a>
-  (all six plugins, CLAP and VST3; <a href="#install">how to install</a>)
+  (all seven plugins, CLAP and VST3; <a href="#install">how to install</a>)
 </p>
 
 ---
 
-> **Beta.** Six plugins are out and sound good, more are on the way.
+> **Beta.** Six effects and a synthesizer are out and sound good, more are on the way.
 > Settings and parameter ids may still change between versions, so don't
 > bet a finished mix on them yet. Bug reports and ideas are very welcome.
 
@@ -53,7 +53,7 @@ Plugins that sound as good as the expensive ones and are a joy to look at.
 | **Padisah Compressor** | grape | Squeeze, a squishy accordion | beta |
 | **Padisah EQ** | teal | Trill, a songbird with a tuning-fork tail | beta |
 | **Padisah Limiter** | navy | Brick, a stout little wall | beta |
-| **Padisah Synth** | marigold | Tweak, an octopus with a knob in every arm | new, in the next release |
+| **Padisah Synth** | marigold | Tweak, an octopus with a knob in every arm | beta, new |
 
 ### Presets
 
@@ -108,6 +108,8 @@ plays.**
   their presets, in a main rack and two send buses, in any order.
 - **66 presets** made for it, each with named macros. A click hears one, the
   arrow keys walk through them.
+- **Key and velocity ranges** for every oscillator and the arpeggiator, so
+  one preset can hold a bass on the left and a lead on the right.
 - **MPE**, glide, legato, per-note randomness and undo for everything.
 
 <p align="center"><img src="docs/synth-pages.webp" alt="The Effects, Matrix, Play and Browse pages" width="900"></p>
@@ -142,18 +144,24 @@ hops when you click it or open another preset.
 ### Serum 2 presets
 
 Drop a `.SerumPreset` on the window, open it from **Browse**, or copy the
-file and press Ctrl+V. Every oscillator, filter, envelope, LFO shape,
-matrix line, macro, arpeggiator pattern and effect the preset stores is
-carried over. What has no counterpart is listed under "Plays differently
-here".
+file and press Ctrl+V. Oscillators, filters, envelopes, LFO shapes, matrix
+lines, macros, key ranges, arpeggiator patterns and effects are carried
+over. What has no counterpart is listed under "Plays differently here".
 
 - **Tables and samples.** A preset only *names* the factory tables and
   recordings it plays; they stay in Serum's own folder. If you own Serum 2,
-  press **Show me Serum's folder** once and the synth uses them where they
-  are. Without that folder a close relative steps in, the oscillator says
-  "stand-in", and the sound is similar, not the same.
-- The engine is this project's own, so expect a close match, not a
-  bit-exact one.
+  the synth finds that folder by itself (`Documents/Xfer/Serum 2 Presets`,
+  under Wine too) and uses them where they are. If it lies elsewhere, press
+  **Show me Serum's folder** once. Without it a close relative steps in,
+  the oscillator says "stand-in", and the sound is similar, not the same.
+- **Tried with the whole factory library.** All 741 presets that come with
+  Serum 2 open and play, and the rules for tuning, key tracking, levels and
+  modulation were worked out from what they store. The engine is this
+  project's own, so expect a close match, not a bit-exact one.
+- **Not there yet:** clips (the note loops Serum starts from the lowest
+  octave; 136 of the 741 have some, and their keys still play the sound),
+  modulation of single LFO points, and a multisample's timbre shift.
+  Presets built on very sparse grains can come out quieter than in Serum.
 - Serum 1 presets (`.fxp`) aren't read. Load and save them in Serum 2 first.
 - On Linux, some DAWs don't pass drops on to a plugin's window. Browse and
   Ctrl+V work everywhere.
@@ -161,8 +169,8 @@ here".
 This project isn't connected to Xfer Records. Serum is their trademark, and
 none of their presets, tables or samples are included here.
 
-Measured (`cargo run -p lab --release --bin synth`):
-- In tune within 0.2 cents from A0 to C8.
+Measured (`cargo run -p lab --release --bin synth fine`):
+- In tune within 0.1 cents from A0 to C8.
 - **Fine**, the switch under the meter, runs the voices at four times the
   sample rate instead of twice. It is on by default, and always on when the
   DAW bounces to a file.
@@ -172,9 +180,9 @@ Measured (`cargo run -p lab --release --bin synth`):
 - The filters fall 6, 12, 18 and 24 dB an octave as their names say.
 - Moving a knob, a macro or the pad leaves no steps in the sound: what it
   adds is 85 dB or more below the tone.
-- Half of the presets need less than 8.4% of one core for a four-note chord
-  with all their effects, and the heaviest 29%. Without Fine it is 6.8% and
-  21%.
+- Half of the presets need less than 7.3% of one core for a held note or a
+  four-note chord with all their effects, and the heaviest 16%. Without Fine
+  it is 6% and 13%.
 
 ## Padisah Reverb
 
@@ -450,7 +458,7 @@ click it.
 
 ## Install
 
-Download the zip for your system. Each has all six plugins as CLAP and
+Download the zip for your system. Each has all seven plugins as CLAP and
 VST3:
 
 | | |
@@ -505,6 +513,8 @@ cargo run -p lab --release --bin compressor # compressor: static curve, timing, 
 cargo run -p lab --release --bin eq        # eq: drawn vs heard, slopes, dynamics, colour, CPU
 cargo run -p lab --release --bin limiter   # limiter: ceiling, true peak, loudness, CPU
 cargo run -p lab --release --bin synth fine # synth: tuning, aliasing, filter slopes, CPU (leave out fine for twice the rate)
+# every Serum 2 preset in a folder: level, peak, CPU, what's missing
+cargo run -p padisah-synth --release --example survey -- "$HOME/Documents/Xfer/Serum 2 Presets/Presets"
 cargo run -p lab --release --bin puff      # mascot poses as SVG (also pep, loop, squeeze, trill, brick, tweak)
 ```
 
