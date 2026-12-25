@@ -55,6 +55,10 @@ impl Kit<'_> {
         for (i, t) in [(a::DOTTED, "Dotted"), (a::TRIPLET, "Triplet"), (a::RETRIG, "Retrigger"), (a::LATCH, "Latch")] {
             sx = self.switch(d(i), t, Pos2::new(sx, y + 22.0)).rect.max.x + 8.0;
         }
+        self.small(Pos2::new(x + 622.0, y + 22.0), "Keys");
+        for (k, i) in [a::KEY_LO, a::KEY_HI].into_iter().enumerate() {
+            self.num(d(i), "", at(x + 654.0 + 56.0 * k as f32, y + 10.5, 52.0, 23.0));
+        }
         let knobs = [(a::RATE, "Rate"), (a::GATE, "Gate"), (a::RANGE, "Range"), (a::SHIFT, "Shift"), (a::CHANCE, "Chance"), (a::OFFSET, "Offset"), (a::REPEATS, "Repeats"), (a::VELO, "Velocity fade"), (a::VELO_TO, "Fades to")];
         for (k, (i, t)) in knobs.into_iter().enumerate() {
             self.knob(d(i), t, Pos2::new(x + 44.0 + 66.0 * (k % 5) as f32, y + 80.0 + 86.0 * (k / 5) as f32), 44.0);

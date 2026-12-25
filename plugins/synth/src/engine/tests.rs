@@ -331,6 +331,21 @@ fn the_arp_plays_by_itself() {
     assert!(!s.is_sounding());
 }
 
+#[test]
+fn keys_outside_its_range_pass_the_arp_by() {
+    let mut p = Patch::default();
+    // it would never play a note
+    p.set("arp_on", 1.0).set("arp_chance", 0.0).set("arp_key_lo", 60.0).set("arp_key_hi", 71.0);
+    for (k, heard) in [(59, true), (60, false), (71, false), (72, true)] {
+        let mut s = synth(&p);
+        s.note_on(k, 0, -1, 0.8);
+        assert_eq!(rms(&run(&mut s, 0.3)) > -40.0, heard, "{k}");
+        s.note_off(k, 0, -1, 0.0);
+        run(&mut s, 0.5);
+        assert!(!s.is_sounding());
+    }
+}
+
 /// An LFO that opens the odds of an arpeggiator that would never play.
 #[test]
 fn the_matrix_reaches_the_arp() {

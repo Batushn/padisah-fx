@@ -440,7 +440,10 @@ pub mod a {
     pub const LATCH: usize = 12;
     pub const VELO: usize = 13;
     pub const VELO_TO: usize = 14;
-    pub const LEN: usize = 15;
+    /// The keys it takes; the others play as they are.
+    pub const KEY_LO: usize = 15;
+    pub const KEY_HI: usize = 16;
+    pub const LEN: usize = 17;
 }
 
 /// What the synth does beyond the usual: where the morph pad stands, chords
@@ -784,6 +787,8 @@ fn build() -> Vec<Spec> {
     b.switch("latch", "Latch", false);
     b.lin("velo", "Velocity decay", 0.0, 100.0, 0.0, pct);
     b.lin("velo_to", "Velocity target", 0.0, 127.0, 0.0, Show::Num(0, ""));
+    b.add("key_lo", "Lowest key", 0.0, 127.0, 0.0, Law::Lin, Show::Key);
+    b.add("key_hi", "Highest key", 0.0, 127.0, 127.0, Law::Lin, Show::Key);
 
     b.group("", "");
     b.here(EXTRA);

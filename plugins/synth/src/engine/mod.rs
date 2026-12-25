@@ -308,12 +308,18 @@ impl Synth {
 
     // ------------------------------------------------------------- notes
 
+    /// Whether the arpeggiator takes this key.
+    fn arpeggiates(&self, key: u8) -> bool {
+        let v = &self.base[ARP..ARP + spec::a::LEN];
+        v[spec::a::ON] > 0.5 && (v[spec::a::KEY_LO]..=v[spec::a::KEY_HI]).contains(&(key as f32))
+    }
+
     pub fn note_on(&mut self, key: u8, channel: u8, id: i32, velocity: f32) {
         if velocity <= 0.0 {
             return self.note_off(key, channel, id, 0.0);
         }
         self.pedalled[(key & 127) as usize] = false;
-        if self.base[ARP + spec::a::ON] > 0.5 {
+        if self.arpeggiates(key) {
             let v = &self.base[ARP..ARP + spec::a::LEN];
             self.arp.note_on(key, velocity, v);
         } else {
@@ -326,7 +332,7 @@ impl Synth {
             self.pedalled[(key & 127) as usize] = true;
             return;
         }
-        if self.base[ARP + spec::a::ON] > 0.5 {
+        if self.arpeggiates(key) {
             let v = &self.base[ARP..ARP + spec::a::LEN];
             self.arp.note_off(key, v);
         } else {

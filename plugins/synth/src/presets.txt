@@ -126,7 +126,7 @@ fx: compressor, multi On, thresh 45%, ratio 55%, gain 4 dB, mix 45
 a: wave Soft Saw, pos 120, oct -1, level -5 dB
 b: wave Basic Shapes, pos 85, oct -1, fine 5, level -9 dB, to Filter
 f1: kind MG Low 18, cutoff 8.2 Hz, reso 17, drive 15, track On
-all: volume -10.3 dB, poly 4, amp 60%
+all: volume -12.4 dB, poly 4, amp 60%
 env1: attack 1 ms, decay 1.1 s, sustain -inf dB, release 120 ms
 env2: attack 0 ms, decay 260 ms, sustain -inf dB, release 90 ms
 mod: Env 2 > f1_cutoff 30

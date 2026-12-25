@@ -510,6 +510,7 @@ impl Reader<'_> {
         if param(m, "kParamEnabled").num().unwrap_or(0.0) > 0.5 && param(clip, "kParamShape").is_null() {
             self.patch.put(spec::ARP + a::SHAPE, ArpShape::Up.index() as f32);
         }
+        self.copy(m, &[("kParamKeyZoneMin", a::KEY_LO), ("kParamKeyZoneMax", a::KEY_HI)], spec::ARP);
         self.copy(clip, ARP_PARAMS, spec::ARP);
         let notes = clip.get("clip").get("notes");
         let mut out: Vec<ArpNote> = notes
@@ -530,6 +531,15 @@ impl Reader<'_> {
             let end = out.iter().map(|n| n.start + n.length).fold(0.0, f32::max);
             self.patch.arp_beats = ["length", "loopLength", "clipLength"].iter().find_map(|k| clip.get("clip").get(k).num()).filter(|v| *v > 0.0).unwrap_or((end - 0.01).ceil().max(1.0)).min(64.0);
             self.patch.arp_notes = out;
+        }
+    }
+
+    /// Loops of notes that Serum starts from the lowest octave of the keys.
+    fn clips(&mut self) {
+        let on = param(self.body.get("ClipPlayer0"), "kParamEnabled").num().unwrap_or(0.0) > 0.5;
+        let n = (0..12).filter(|i| !self.body.get(&format!("MidiClip{i}")).get("clip").get("notes").list().is_empty()).count();
+        if on && n > 0 {
+            self.note(format!("{n} clip{} (note loops on the lowest keys) can't be started here yet; the keys play the sound", if n == 1 { "" } else { "s" }));
         }
     }
 
@@ -739,6 +749,7 @@ fn read(body: &Value) -> (Patch, Vec<String>) {
     r.oscillators();
     r.modules();
     r.arp();
+    r.clips();
     r.racks();
     r.matrix();
     (r.patch, r.notes)
